@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import api, { snapshot } from '@/api/client';
+import { apiMode, httpClient } from '@/api/transport';
 import type { Database } from '@/data/types';
 import { AppContext, AUTH_KEY, THEME_KEY } from './app-context';
 import type { ActionResult, AppContextValue, Toast, ToastLevel } from './app-context';
@@ -11,7 +12,9 @@ function readTheme(): 'dark' | 'light' {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<Database>(() => snapshot());
-  const [isAuthed, setIsAuthed] = useState<boolean>(() => sessionStorage.getItem(AUTH_KEY) === '1');
+  const [isAuthed, setIsAuthed] = useState<boolean>(() =>
+    apiMode === 'mock' ? sessionStorage.getItem(AUTH_KEY) === '1' : false,
+  );
   const [busyCounts, setBusyCounts] = useState<Record<string, number>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [theme, setTheme] = useState<'dark' | 'light'>(readTheme);
@@ -32,14 +35,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const dismissToast = useCallback((id: number) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
-  const refresh = useCallback(() => setDb(snapshot()), []);
+  const refresh = useCallback(() => {
+    if (apiMode === 'mock') setDb(snapshot());
+  }, []);
 
-  /* job runner: advances renders / publishes every 700 ms, like a RabbitMQ worker would */
+  /* mock job runner: advances renders / publishes every 700 ms, like a RabbitMQ worker would */
   useEffect(() => {
+    if (apiMode !== 'mock') return;
     const timer = window.setInterval(() => {
       if (api.tick()) setDb(snapshot());
     }, 700);
     return () => window.clearInterval(timer);
+  }, []);
+
+  /* HTTP mode: restore the database-backed session from the backend cookie */
+  useEffect(() => {
+    if (apiMode !== 'http') return;
+    let cancelled = false;
+    httpClient
+      .session()
+      .then((session) => {
+        if (!cancelled) setIsAuthed(session.authenticated);
+      })
+      .catch(() => {
+        if (!cancelled) setIsAuthed(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const act = useCallback(
@@ -55,8 +78,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return { ok: false };
       } finally {
         setBusyCounts((current) => {
-          const count = current[label] ?? 0;
-          if (count <= 1) {
+          const count = current[label];
+          if (!count || count <= 1) {
             const next = { ...current };
             delete next[label];
             return next;
@@ -68,17 +91,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [toast],
   );
 
-  const login = useCallback(
-    async (email: string, password: string) => {
-      await api.auth.login(email, password);
-      sessionStorage.setItem(AUTH_KEY, '1');
+  const login = useCallback(async (email: string, password: string) => {
+    if (apiMode === 'http') {
+      await httpClient.login(email, password);
       setIsAuthed(true);
-      setDb(snapshot());
-    },
-    [],
-  );
+      return;
+    }
+    await api.auth.login(email, password);
+    sessionStorage.setItem(AUTH_KEY, '1');
+    setIsAuthed(true);
+    setDb(snapshot());
+  }, []);
 
   const logout = useCallback(() => {
+    if (apiMode === 'http') {
+      void httpClient.logout().catch(() => undefined);
+      setIsAuthed(false);
+      return;
+    }
     sessionStorage.removeItem(AUTH_KEY);
     setIsAuthed(false);
   }, []);
@@ -86,7 +116,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toggleTheme = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);
 
   const value = useMemo<AppContextValue>(
-    () => ({ db, isAuthed, busy, isBusy, toasts, theme, toggleTheme, login, logout, refresh, act, toast, dismissToast }),
+    () => ({
+      db,
+      apiMode,
+      isAuthed,
+      busy,
+      isBusy,
+      toasts,
+      theme,
+      toggleTheme,
+      login,
+      logout,
+      refresh,
+      act,
+      toast,
+      dismissToast,
+    }),
     [db, isAuthed, busy, isBusy, toasts, theme, toggleTheme, login, logout, refresh, act, toast, dismissToast],
   );
 

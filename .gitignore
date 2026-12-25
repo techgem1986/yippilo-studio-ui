@@ -8,3 +8,10 @@ coverage
 .DS_Store
 *.tsbuildinfo
 
+# Test and tooling artifacts
+test-results/
+playwright-report/
+playwright/.cache/
+.idea/
+.vscode/
+

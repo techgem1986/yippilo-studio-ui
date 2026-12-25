@@ -1,8 +1,10 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { apiMode } from '@/api/transport';
 import { AppShell } from '@/components/layout/app-shell';
 import { useApp } from '@/store/app-context';
 
+const HttpModeScreen = lazy(() => import('@/screens/http-mode').then((module) => ({ default: module.HttpModeScreen })));
 const AnalyticsScreen = lazy(() => import('@/screens/analytics').then((module) => ({ default: module.AnalyticsScreen })));
 const AutomationScreen = lazy(() => import('@/screens/automation').then((module) => ({ default: module.AutomationScreen })));
 const BillingScreen = lazy(() => import('@/screens/billing').then((module) => ({ default: module.BillingScreen })));
@@ -24,6 +26,16 @@ export default function App() {
     return (
       <Suspense fallback={<div className="grid min-h-screen place-items-center text-sm text-muted">Loading Yippilo Studio…</div>}>
         <LoginScreen />
+      </Suspense>
+    );
+  }
+
+  // HTTP mode never renders mock-backed screens: each feature screen is migrated to the backend in
+  // its own implementation phase, so unmigrated functionality is explicitly unavailable.
+  if (apiMode === 'http') {
+    return (
+      <Suspense fallback={<div className="grid min-h-screen place-items-center text-sm text-muted">Loading Yippilo Studio…</div>}>
+        <HttpModeScreen />
       </Suspense>
     );
   }

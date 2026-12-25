@@ -7,6 +7,7 @@ import { defineConfig } from 'vitest/config';
  * and the test environment can evolve independently.
  */
 export default defineConfig({
+  define: { __YIPPILO_API_MODE__: JSON.stringify('mock') },
   plugins: [react()],
   resolve: {
     alias: {

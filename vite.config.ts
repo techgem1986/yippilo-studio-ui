@@ -4,8 +4,11 @@ import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  // Compile-time transport mode: guarantees VITE_API_MODE is inlined regardless of Vite's env rules.
+  const apiMode = env.VITE_API_MODE === 'http' ? 'http' : 'mock';
 
   return {
+    define: { __YIPPILO_API_MODE__: JSON.stringify(apiMode) },
     plugins: [react()],
     resolve: {
       alias: {

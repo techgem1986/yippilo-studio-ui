@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { ApiMode } from '@/api/transport';
 import type { Database } from '@/data/types';
 
 export type ToastLevel = 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
@@ -13,6 +14,7 @@ export type ActionResult<T> = { ok: true; value: T } | { ok: false };
 
 export interface AppContextValue {
   db: Database;
+  apiMode: ApiMode;
   isAuthed: boolean;
   busy: string | null;
   isBusy: (label: string) => boolean;
@@ -39,3 +41,4 @@ export function useApp(): AppContextValue {
   if (!ctx) throw new Error('useApp must be used inside <AppProvider>');
   return ctx;
 }
+

@@ -4,9 +4,10 @@ import { Badge, Button, Field, Input } from '@/components/ui';
 import { useApp } from '@/store/app-context';
 
 export function LoginScreen() {
-  const { login, db } = useApp();
-  const [email, setEmail] = useState(db.user.email);
-  const [password, setPassword] = useState('yippilo');
+  const { login, db, apiMode } = useApp();
+  const isHttp = apiMode === 'http';
+  const [email, setEmail] = useState(isHttp ? '' : db.user.email);
+  const [password, setPassword] = useState(isHttp ? '' : 'yippilo');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -51,7 +52,13 @@ export function LoginScreen() {
           <div className="mt-8 grid gap-3 sm:grid-cols-2">
             {[
               { icon: KeyRound, title: 'BYOK or managed credits', body: 'Two ledgers, immutable transactions, reserve-then-reconcile.' },
-              { icon: ShieldCheck, title: 'Demo-only secret handling', body: 'The mock stores masked placeholders only; backend encryption is not integrated.' },
+              {
+                icon: ShieldCheck,
+                title: isHttp ? 'Backend session auth' : 'Demo-only secret handling',
+                body: isHttp
+                  ? 'HttpOnly session cookie with CSRF header; secrets never reach the browser.'
+                  : 'The mock stores masked placeholders only; backend encryption is not integrated.',
+              },
               { icon: Lock, title: 'Local-first by design', body: 'PostgreSQL, RabbitMQ, Redis and MinIO on your machine.' },
               { icon: Sparkles, title: 'Automation engine', body: 'Series → topics → scripts → videos → publishing on a schedule.' },
             ].map((f) => (
@@ -83,7 +90,7 @@ export function LoginScreen() {
             <Field label="Email">
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" placeholder="admin@yippilo.local" />
             </Field>
-            <Field label="Password" hint="Demo password: yippilo">
+            <Field label="Password" hint={isHttp ? 'Local administrator password from .env' : 'Demo password: yippilo'}>
               <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
             </Field>
           </div>
@@ -98,7 +105,9 @@ export function LoginScreen() {
           </Button>
 
           <p className="mt-4 text-center text-[11px] leading-relaxed text-muted">
-            Demo sign-in is client-side only. Production authentication and secret storage require the backend.
+            {isHttp
+              ? 'Signs in to the local Spring Boot backend using a database-backed session cookie (POST /api/v1/auth/login).'
+              : 'Demo sign-in is client-side only. Production authentication and secret storage require the backend.'}
           </p>
         </form>
       </div>
