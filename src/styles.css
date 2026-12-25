@@ -1,0 +1,137 @@
+/* Yippilo Studio design tokens — dark by default (matches the reference mockups), light theme supported. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root,
+  [data-theme='dark'] {
+    --bg: 219 26% 7%;
+    --panel: 219 24% 10%;
+    --panel-2: 219 21% 13%;
+    --line: 217 19% 19%;
+    --fg: 213 33% 95%;
+    --muted: 216 15% 60%;
+    --primary: 217 91% 60%;
+    --violet: 258 90% 66%;
+    --success: 152 66% 45%;
+    --warning: 38 92% 52%;
+    --danger: 0 80% 62%;
+    color-scheme: dark;
+  }
+
+  [data-theme='light'] {
+    --bg: 214 30% 96%;
+    --panel: 0 0% 100%;
+    --panel-2: 214 28% 98%;
+    --line: 214 22% 88%;
+    --fg: 220 30% 14%;
+    --muted: 218 14% 42%;
+    --primary: 217 91% 52%;
+    --violet: 258 85% 58%;
+    --success: 152 60% 36%;
+    --warning: 32 92% 44%;
+    --danger: 0 74% 52%;
+    color-scheme: light;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg text-fg antialiased;
+    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Inter, Roboto, sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'ss01';
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--line)) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: hsl(var(--line));
+    border-radius: 999px;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-xl border border-line bg-panel;
+  }
+
+  .panel-tight {
+    @apply rounded-lg border border-line bg-panel2;
+  }
+
+  .label-caps {
+    @apply text-[10px] font-semibold uppercase tracking-[0.14em] text-muted;
+  }
+
+  .table-base {
+    @apply w-full border-collapse text-sm;
+  }
+
+  .table-base th {
+    @apply label-caps whitespace-nowrap border-b border-line px-3 py-2 text-left;
+  }
+
+  .table-base td {
+    @apply border-b border-line/60 px-3 py-2 align-middle;
+  }
+
+  .table-base tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .input-base {
+    @apply w-full rounded-lg border border-line bg-panel2 px-3 py-2 text-sm text-fg placeholder:text-muted/70 outline-none transition focus:border-primary/70 focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+}
+
+/* Range inputs (opacity / speed / duration sliders in the editor inspector). */
+input[type='range'].rf-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: hsl(var(--line));
+  outline: none;
+}
+
+input[type='range'].rf-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: hsl(var(--primary));
+  border: 2px solid hsl(var(--panel));
+  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.18);
+  cursor: pointer;
+}
+
+input[type='range'].rf-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid hsl(var(--panel));
+  border-radius: 999px;
+  background: hsl(var(--primary));
+  cursor: pointer;
+}
+
+/* Subtle grid backdrop used behind the editor preview. */
+.stage-backdrop {
+  background-image:
+    radial-gradient(circle at 25% 15%, hsl(var(--violet) / 0.16), transparent 42%),
+    radial-gradient(circle at 78% 82%, hsl(var(--primary) / 0.14), transparent 45%),
+    linear-gradient(180deg, hsl(var(--panel)) 0%, hsl(var(--bg)) 100%);
+}
