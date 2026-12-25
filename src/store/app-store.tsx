@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import api, { snapshot } from '@/api/client';
+import { onUnauthorized } from '@/api/http-client';
 import { apiMode, httpClient } from '@/api/transport';
 import type { Database } from '@/data/types';
 import { AppContext, AUTH_KEY, THEME_KEY } from './app-context';
@@ -17,6 +18,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
   const [busyCounts, setBusyCounts] = useState<Record<string, number>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>(readTheme);
   const toastSeq = useRef(0);
   const busy = useMemo(() => Object.keys(busyCounts).at(-1) ?? null, [busyCounts]);
@@ -65,6 +67,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  /* HTTP mode: drop back to the login screen with an explicit notice when a call returns 401 */
+  useEffect(() => {
+    if (apiMode !== 'http') return;
+    return onUnauthorized(() => {
+      setSessionNotice('Your session has expired. Please sign in again.');
+      setIsAuthed(false);
+    });
+  }, []);
+
   const act = useCallback(
     async <T,>(label: string, fn: () => Promise<T>): Promise<ActionResult<T>> => {
       setBusyCounts((current) => ({ ...current, [label]: (current[label] ?? 0) + 1 }));
@@ -92,6 +103,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const login = useCallback(async (email: string, password: string) => {
+    setSessionNotice(null);
     if (apiMode === 'http') {
       await httpClient.login(email, password);
       setIsAuthed(true);
@@ -104,6 +116,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    setSessionNotice(null);
     if (apiMode === 'http') {
       void httpClient.logout().catch(() => undefined);
       setIsAuthed(false);
@@ -113,6 +126,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIsAuthed(false);
   }, []);
 
+  const clearSessionNotice = useCallback(() => setSessionNotice(null), []);
+
   const toggleTheme = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);
 
   const value = useMemo<AppContextValue>(
@@ -120,6 +135,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       db,
       apiMode,
       isAuthed,
+      sessionNotice,
+      clearSessionNotice,
       busy,
       isBusy,
       toasts,
@@ -132,7 +149,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toast,
       dismissToast,
     }),
-    [db, isAuthed, busy, isBusy, toasts, theme, toggleTheme, login, logout, refresh, act, toast, dismissToast],
+    [
+      db,
+      isAuthed,
+      sessionNotice,
+      clearSessionNotice,
+      busy,
+      isBusy,
+      toasts,
+      theme,
+      toggleTheme,
+      login,
+      logout,
+      refresh,
+      act,
+      toast,
+      dismissToast,
+    ],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

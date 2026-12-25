@@ -1,11 +1,16 @@
 import type {
+  CreateWorkspaceRequest,
   LoginRequest,
   PageResponse,
   ProblemDetails,
+  ProjectDto,
   SessionResponse,
   SystemInfo,
+  UpdateProfileRequest,
+  UpdateWorkspaceRequest,
   UserDto,
   WorkspaceDto,
+  WorkspaceMemberDto,
 } from './contracts';
 
 /** Error surfaced when an HTTP-mode caller invokes an operation that is not migrated yet. */
@@ -42,6 +47,41 @@ type RequestOptions = {
 
 const CSRF_COOKIE = 'XSRF-TOKEN';
 const CSRF_HEADER = 'X-XSRF-TOKEN';
+
+type UnauthorizedListener = () => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
+
+/**
+ * Subscribe to "session is no longer valid" signals (a 401 from any authenticated call). The
+ * store uses this to drop back to the login screen with an explicit session-expired notice.
+ * Returns an unsubscribe function.
+ */
+export function onUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => {
+    unauthorizedListeners.delete(listener);
+  };
+}
+
+function notifyUnauthorized(): void {
+  for (const listener of [...unauthorizedListeners]) {
+    listener();
+  }
+}
+
+/** Human-readable error summary including the backend problem code and request id. */
+export function describeHttpError(error: unknown): string {
+  if (error instanceof HttpApiError) {
+    const details = [error.code, error.requestId ? `request ${error.requestId}` : null]
+      .filter(Boolean)
+      .join(' · ');
+    return details ? `${error.message} (${details})` : error.message;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return 'Unexpected error';
+}
 
 function readCookie(name: string): string | null {
   if (typeof document === 'undefined') return null;
@@ -80,15 +120,32 @@ export class YippiloHttpClient {
     return this.request<UserDto>('/api/v1/users/me');
   }
 
-  listWorkspaces(): Promise<PageResponse<WorkspaceDto>> {
-    return this.request<PageResponse<WorkspaceDto>>('/api/v1/workspaces');
+  updateProfile(patch: UpdateProfileRequest): Promise<UserDto> {
+    return this.request<UserDto>('/api/v1/users/me', { method: 'PUT', body: patch });
   }
 
-  updateWorkspace(
-    id: string,
-    patch: Partial<Pick<WorkspaceDto, 'name' | 'timezone' | 'currency'>>,
-  ): Promise<WorkspaceDto> {
+  listWorkspaces(page = 0, size = 50): Promise<PageResponse<WorkspaceDto>> {
+    return this.request<PageResponse<WorkspaceDto>>(`/api/v1/workspaces?page=${page}&size=${size}`);
+  }
+
+  getWorkspace(id: string): Promise<WorkspaceDto> {
+    return this.request<WorkspaceDto>(`/api/v1/workspaces/${id}`);
+  }
+
+  createWorkspace(body: CreateWorkspaceRequest): Promise<WorkspaceDto> {
+    return this.request<WorkspaceDto>('/api/v1/workspaces', { method: 'POST', body });
+  }
+
+  updateWorkspace(id: string, patch: UpdateWorkspaceRequest): Promise<WorkspaceDto> {
     return this.request<WorkspaceDto>(`/api/v1/workspaces/${id}`, { method: 'PUT', body: patch });
+  }
+
+  listMembers(workspaceId: string): Promise<WorkspaceMemberDto[]> {
+    return this.request<WorkspaceMemberDto[]>(`/api/v1/workspaces/${workspaceId}/members`);
+  }
+
+  listProjects(workspaceId: string): Promise<ProjectDto[]> {
+    return this.request<ProjectDto[]>(`/api/v1/workspaces/${workspaceId}/projects`);
   }
 
   /** Explicit failure for operations that have not been migrated to the HTTP transport yet. */
@@ -122,7 +179,13 @@ export class YippiloHttpClient {
     });
 
     if (!response.ok) {
-      throw await toApiError(response);
+      const error = await toApiError(response);
+      // A 401 on an authenticated operation means the session is gone or expired. A 401 from the
+      // login endpoint is an invalid-credentials answer and must stay on the login form.
+      if (error.status === 401 && !path.startsWith('/api/v1/auth/login')) {
+        notifyUnauthorized();
+      }
+      throw error;
     }
     if (response.status === 204) {
       return undefined as T;

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HttpApiError, HttpTransportError, YippiloHttpClient } from './http-client';
+import {
+  HttpApiError,
+  HttpTransportError,
+  YippiloHttpClient,
+  describeHttpError,
+  onUnauthorized,
+} from './http-client';
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -96,5 +102,112 @@ describe('YippiloHttpClient', () => {
     expect(error).toBeInstanceOf(HttpApiError);
     expect((error as HttpApiError).code).toBe('HTTP_ERROR');
     expect((error as HttpApiError).status).toBe(502);
+  });
+
+  it('updates the profile with a PUT request carrying the CSRF header', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf-abc';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse(200, {
+        id: 'u1',
+        email: 'admin@yippilo.local',
+        displayName: 'Renamed Admin',
+        role: 'ADMIN',
+        status: 'ACTIVE',
+        emailVerified: true,
+        preferences: { locale: 'en-GB' },
+        createdAt: '2026-12-25T10:00:00Z',
+      }),
+    );
+
+    const updated = await new YippiloHttpClient().updateProfile({
+      displayName: 'Renamed Admin',
+      preferences: { locale: 'en-GB' },
+    });
+
+    expect(updated.displayName).toBe('Renamed Admin');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/users/me');
+    expect(init?.method).toBe('PUT');
+    expect((init?.headers as Record<string, string>)['X-XSRF-TOKEN']).toBe('csrf-abc');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      displayName: 'Renamed Admin',
+      preferences: { locale: 'en-GB' },
+    });
+  });
+
+  it('calls workspace read/write endpoints with the expected paths', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf-ws';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse(200, {}));
+    const client = new YippiloHttpClient();
+
+    await client.listWorkspaces(1, 10);
+    await client.getWorkspace('ws-1');
+    await client.listMembers('ws-1');
+    await client.listProjects('ws-1');
+    await client.createWorkspace({ name: 'New WS' });
+    await client.updateWorkspace('ws-1', { name: 'Renamed' });
+
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls).toEqual([
+      '/api/v1/workspaces?page=1&size=10',
+      '/api/v1/workspaces/ws-1',
+      '/api/v1/workspaces/ws-1/members',
+      '/api/v1/workspaces/ws-1/projects',
+      '/api/v1/workspaces',
+      '/api/v1/workspaces/ws-1',
+    ]);
+    expect(fetchMock.mock.calls[4][1]?.method).toBe('POST');
+    expect(fetchMock.mock.calls[5][1]?.method).toBe('PUT');
+  });
+
+  it('notifies unauthorized listeners on 401 for authenticated calls but not for failed login', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf-unauth';
+    const listener = vi.fn();
+    const unsubscribe = onUnauthorized(listener);
+    try {
+      const fetchMock = vi.spyOn(globalThis, 'fetch');
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(401, { code: 'UNAUTHENTICATED', detail: 'Sign in to access this resource.' }),
+      );
+      await expect(new YippiloHttpClient().getWorkspace('ws-1')).rejects.toBeInstanceOf(HttpApiError);
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(401, { code: 'INVALID_CREDENTIALS', detail: 'Invalid email or password.' }),
+      );
+      await expect(new YippiloHttpClient().login('admin@yippilo.local', 'wrong')).rejects.toBeInstanceOf(
+        HttpApiError,
+      );
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('stops notifying after unsubscribe', async () => {
+    const listener = vi.fn();
+    const unsubscribe = onUnauthorized(listener);
+    unsubscribe();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse(401, { code: 'UNAUTHENTICATED', detail: 'Expired.' }),
+    );
+
+    await expect(new YippiloHttpClient().me()).rejects.toBeInstanceOf(HttpApiError);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('formats API errors with code and request id for display', () => {
+    const error = new HttpApiError({
+      status: 403,
+      code: 'WORKSPACE_ACCESS_DENIED',
+      requestId: 'req-7',
+      message: 'You do not have access to this workspace.',
+    });
+
+    expect(describeHttpError(error)).toBe(
+      'You do not have access to this workspace. (WORKSPACE_ACCESS_DENIED · request req-7)',
+    );
+    expect(describeHttpError(new Error('Network down'))).toBe('Network down');
+    expect(describeHttpError('boom')).toBe('Unexpected error');
   });
 });

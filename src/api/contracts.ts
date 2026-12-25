@@ -51,6 +51,41 @@ export interface WorkspaceDto {
   ownerId: string;
   timezone: string;
   currency: string;
+  role?: 'ADMIN' | 'MEMBER';
+  createdAt: string;
+}
+
+export interface CreateWorkspaceRequest {
+  name: string;
+  workspaceType?: 'LOCAL' | 'TEAM';
+  timezone?: string;
+  currency?: string;
+}
+
+export interface UpdateWorkspaceRequest {
+  name?: string;
+  timezone?: string;
+  currency?: string;
+}
+
+export interface UpdateProfileRequest {
+  displayName?: string;
+  email?: string;
+  preferences?: Record<string, unknown>;
+}
+
+export interface WorkspaceMemberDto {
+  userId: string;
+  email: string;
+  displayName: string;
+  role: 'ADMIN' | 'MEMBER';
+  status: string;
+}
+
+export interface ProjectDto {
+  id: string;
+  workspaceId: string;
+  name: string;
   createdAt: string;
 }
 

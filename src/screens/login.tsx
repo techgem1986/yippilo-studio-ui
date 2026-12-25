@@ -4,7 +4,7 @@ import { Badge, Button, Field, Input } from '@/components/ui';
 import { useApp } from '@/store/app-context';
 
 export function LoginScreen() {
-  const { login, db, apiMode } = useApp();
+  const { login, db, apiMode, sessionNotice } = useApp();
   const isHttp = apiMode === 'http';
   const [email, setEmail] = useState(isHttp ? '' : db.user.email);
   const [password, setPassword] = useState(isHttp ? '' : 'yippilo');
@@ -86,6 +86,12 @@ export function LoginScreen() {
             </p>
           </div>
 
+          {sessionNotice ? (
+            <div role="status" className="mt-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+              {sessionNotice}
+            </div>
+          ) : null}
+
           <div className="space-y-3.5">
             <Field label="Email">
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" placeholder="admin@yippilo.local" />
@@ -96,7 +102,7 @@ export function LoginScreen() {
           </div>
 
           {error ? (
-            <div className="mt-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">{error}</div>
+            <div role="alert" className="mt-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">{error}</div>
           ) : null}
 
           <Button type="submit" variant="primary" className="mt-5 w-full justify-center" disabled={pending}>

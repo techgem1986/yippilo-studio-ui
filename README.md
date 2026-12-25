@@ -7,10 +7,12 @@ contract, plus an explicit **HTTP transport boundary** that talks to the Spring 
 (`yippilo-studio-service`) with cookie sessions and CSRF protection.
 
 > **Status:** all 13 screen states (login + 12 authenticated routes) are implemented against the
-> mock transport. The mock/HTTP transport boundary, typed HTTP client, Playwright browser suite and
-> reviewed contract DTOs were added in Phase 1 of the backend implementation plan. HTTP mode
-> currently wires login/session and a backend-status landing screen; each feature screen migrates
-> to the backend in its corresponding backend phase. See [Current status](#current-status).
+> mock transport. HTTP mode (`VITE_API_MODE=http`) covers the complete Phase 2 identity/workspace
+> slice — login/session, expired-session handling, workspace selector & settings, members/projects
+> and profile/preferences — backed by the Spring Boot API and covered by Playwright flows.
+> Remaining feature screens migrate in their backend phases. The toolchain is on Node 26.15.1 LTS,
+> pnpm 12.30.1, React 19.3.1, Vite 8.4.6, TypeScript 7.1.2 and Tailwind CSS 4.3.5. See
+> [Current status](#current-status) and the [Roadmap](#roadmap).
 
 ## Table of contents
 
@@ -47,24 +49,24 @@ contract, plus an explicit **HTTP transport boundary** that talks to the Spring 
   CSRF cookie echo (`XSRF-TOKEN` → `X-XSRF-TOKEN`), RFC 9457 `application/problem+json` error
   decoding, and an explicit `HttpTransportError` for operations that are not migrated yet. There is
   **no silent fallback** to mock data in HTTP mode.
-- **HTTP-mode auth integration** — session restore from the database-backed cookie, login, logout,
-  and an HTTP-mode landing screen (`src/screens/http-mode.tsx`) that displays backend runtime
-  information and explicitly marks unmigrated feature screens as unavailable.
-- **Tests** — 39 Vitest unit/component tests across 4 files, plus a Playwright 1.66.1 browser suite
-  (`e2e/smoke.spec.ts`, `e2e/http-connectivity.spec.ts`) with phase tags.
+- **HTTP identity & workspace console** (`src/screens/http-mode.tsx`) — session restore from the
+  database-backed cookie, login/logout, explicit expired-session notice, workspace selector with
+  persisted selection, workspace settings (ADMIN), member/project lists, workspace creation, and
+  profile/preferences editing (FR-AUTH-004, FR-WS-001…004).
+- **Tests** — 55 Vitest unit/component tests across 6 files, plus a Playwright 1.66.1 browser suite
+  (`e2e/smoke.spec.ts`, `e2e/http-connectivity.spec.ts`, `e2e/http-workspace-profile.spec.ts`)
+  with `@phase-N` tags and live-stack `@http-phase2` flows.
+- **Toolchain upgrade complete** — Node 26.15.1 LTS (`.nvmrc`), pnpm 12.30.1, React 19.3.1,
+  Vite 8.4.6, TypeScript 7.1.2 (TS 6 API side-by-side alias for typescript-eslint), Tailwind CSS
+  4.3.5 (`@tailwindcss/vite`), Tailwind Merge 3.7.3, lucide-react 1.96.0.
 - **Build quality** — strict TypeScript, ESLint 10 flat config, production build with route-level
-  chunks (entry bundle ≈ 380 kB / 118 kB gzip), Tailwind + CSS token theming.
+  chunks (entry bundle ≈ 383 kB / 120 kB gzip), Tailwind 4 + CSS token theming.
 
 ### Not migrated yet / known gaps
 
 - Feature screens still read the mock snapshot in mock mode; in HTTP mode they are intentionally
-  hidden until migrated (backend Phases 2–9: workspace/profile UI, providers, content, media,
-  editor, platforms/calendar, automation, billing/analytics/settings).
-- The containerised SPA's HTTP-mode login screen assertion (Playwright `@http-phase1`) remains a
-  follow-up after Vite env inlining was switched to a compile-time `define`; see
-  [Quality gates](#quality-gates--last-verified-results).
-- Toolchain upgrade (Node 26 LTS / pnpm 12 / React 19.3 / Vite 8 / TypeScript 7 / Tailwind 4) is
-  tracked but not yet applied; the lockfile and build currently pin the validated set below.
+  hidden until migrated (backend Phases 3–9: providers, content, media, editor,
+  platforms/calendar, automation, billing/analytics/settings).
 - No `LICENSE` file has been selected yet (see [License](#license)).
 
 ## Screens and features
@@ -92,12 +94,12 @@ implements each screen's actions end-to-end so every flow can be exercised local
 
 | Area | Version / choice | Notes |
 |---|---|---|
-| Runtime | Node.js 22.15.0, pnpm 9.15.9 (verified locally) | The plan baseline (Node 26 LTS / pnpm 12) upgrade is pending; lockfile and Docker build pin the validated toolchain. |
-| UI framework | React 19 + TypeScript 5.7 (strict) | Function components + hooks; `tsc --noEmit` covers app, tests, e2e and configs. |
-| Build | Vite 6 (`@vitejs/plugin-react`) | Dev server on port 3000 (`strictPort`), `/api` proxy to `http://localhost:8080`. |
-| Routing | React Router 7 (`react-router-dom`) | Route-level `React.lazy` screen chunks. |
-| Styling | Tailwind CSS 3.4 + CSS custom-property tokens (`src/styles.css`) | Dark default with light theme via `<html data-theme>`; dark cinematic studio palette. |
-| Icons / utilities | `lucide-react`, `clsx`, `tailwind-merge` | No heavy UI kit; shadcn-style primitives in `src/components/ui.tsx`. |
+| Runtime | Node.js 26.15.1 LTS (`.nvmrc`), pnpm 12.30.1 (`packageManager`) | Enforced via `engines`; the frontend Docker build uses `node:26-alpine` + `pnpm@12.30.1`. |
+| UI framework | React 19.3.1 + TypeScript 7.1.2 (strict) | Function components + hooks; `tsc --noEmit` (TS 7 native compiler) covers app, tests, e2e and configs. `typescript-eslint` 8.77 uses the `@typescript/typescript6` API alias because it does not yet support TS 7. |
+| Build | Vite 8.4.6 (`@vitejs/plugin-react` 6.4, `@tailwindcss/vite` 4.3) | Dev server on port 3000 (`strictPort`), `/api` proxy to `http://localhost:8080`. |
+| Routing | React Router 7 (`react-router-dom` 7.18) | Route-level `React.lazy` screen chunks. |
+| Styling | Tailwind CSS 4.3.5 + CSS custom-property tokens (`src/styles.css`) | CSS-first setup (`@import 'tailwindcss'; @config "../tailwind.config.js";`); dark default with light theme via `<html data-theme>`. |
+| Icons / utilities | `lucide-react` 1.96, `clsx`, `tailwind-merge` 3.7 | No heavy UI kit; shadcn-style primitives in `src/components/ui.tsx`. |
 | Unit/component tests | Vitest 5.1.2 (jsdom), Testing Library, user-event, jest-dom | Coverage via `@vitest/coverage-v8`. |
 | Browser tests | Playwright 1.66.1 (Chromium) | `playwright.config.ts`; starts `pnpm dev` unless `E2E_BASE_URL` is set. |
 | Lint | ESLint 10 flat config (`@eslint/js`, `typescript-eslint`, `react-hooks`, `react-refresh`) | `pnpm lint`. |
@@ -138,11 +140,13 @@ yippilo-studio-ui/
 ├── vitest.config.ts                  # jsdom test env, setup file, coverage, mock transport define
 ├── playwright.config.ts              # Chromium project, webServer (pnpm dev) or E2E_BASE_URL
 ├── tsconfig.json                     # strict TS, @/* alias, includes src, e2e, configs
-├── tailwind.config.js, postcss.config.js, eslint.config.js
+├── tailwind.config.js, eslint.config.js   # Tailwind theme (via @config) + ESLint flat config
+├── .nvmrc                            # Node 26.15.1 LTS pin (+ packageManager pnpm@12.30.1)
 ├── .env.example                      # VITE_API_MODE / VITE_BACKEND_URL / VITE_API_BASE_URL
 ├── e2e/
 │   ├── smoke.spec.ts                 # @phase-1 mock-mode startup smoke
-│   └── http-connectivity.spec.ts     # @phase-1 @http-phase1 live-stack checks
+│   ├── http-connectivity.spec.ts     # @phase-1 @http-phase1 live-stack checks
+│   └── http-workspace-profile.spec.ts # @phase-2 @http-phase2 identity/workspace live flows
 ├── scripts/
 │   ├── screenshot.mjs                # legacy CDP screenshots of every route
 │   └── smoke.mjs                     # legacy CDP interaction smoke (21 checks)
@@ -163,7 +167,7 @@ yippilo-studio-ui/
     ├── store/
     │   ├── app-context.ts            # context value + useApp() hook
     │   └── app-store.tsx             # provider: session, transport mode, theme, toasts, acts
-    ├── lib/                          # format helpers + cn() class merge
+    ├── lib/                          # format helpers, cn() class merge, workspace-selection helpers
     ├── components/
     │   ├── ui.tsx                    # Button, Panel, Badge, Tabs, Modal, Drawer, Switch…
     │   ├── charts.tsx                # hand-rolled SVG line chart, bar list, ring
@@ -233,32 +237,37 @@ src/api/transport.ts
 
 | Capability | `VITE_API_MODE=mock` (default) | `VITE_API_MODE=http` |
 |---|---|---|
-| Sign in | Local demo account (`admin@yippilo.local` / `yippilo`) checked in memory; auth flag stored in `sessionStorage` | `POST /api/v1/auth/login` with CSRF header; HttpOnly `YIPPILO_SESSION` cookie; session restored via `GET /api/v1/auth/session` on load |
-| Sign out | Clears `sessionStorage` | `POST /api/v1/auth/logout`, session invalidated server side |
-| Data for screens | Seeded in-memory database (`src/data/seed.ts`) | **Not rendered** — `App.tsx` shows `HttpModeScreen` instead of mock-backed screens, so mock data is never shown in HTTP mode |
-| Backend status | Not applicable | `GET /api/v1/system/info` (service, runtime role, profiles, version) + session summary + "screen migration status" notice |
+| Sign in / sign out | Local demo account (`admin@yippilo.local` / `yippilo`) checked in memory; auth flag stored in `sessionStorage` | `POST /api/v1/auth/login` with CSRF header; HttpOnly `YIPPILO_SESSION` cookie; session restored via `GET /api/v1/auth/session` on load; logout invalidates server side |
+| Expired session | Not applicable | Any authenticated call returning `401` triggers the store's unauthorized handler → returns to login with an explicit "session expired" notice; re-login works |
+| Workspace selector | Mock snapshot workspaces (`api.workspace.setActive`) | `GET /api/v1/workspaces`; selection persisted in `localStorage`, validated against memberships and restored on reload (FR-WS-001…004) |
+| Workspace settings | Mock `api.workspace.update` | `GET/PUT /api/v1/workspaces/{id}` (ADMIN only — members see read-only fields); members and projects via `GET …/members`, `GET …/projects`; workspace creation via `POST /api/v1/workspaces` |
+| Profile & preferences | Mock user object | `GET/PUT /api/v1/users/me` — display name, email and free-form preferences (`locale`, `timezone`, `theme`), preserving unknown keys |
+| Feature screens | Seeded in-memory database (`src/data/seed.ts`) | **Not rendered** — `App.tsx` shows `HttpModeScreen` instead of mock-backed screens, so mock data is never shown in HTTP mode |
+| Backend status | Not applicable | `GET /api/v1/system/info` (service, runtime role, profiles, version) + session expiry + "screen migration status" notice |
 | Job progress | `api.tick()` every 700 ms | Server-side jobs/SSE in later phases; no mock ticker runs in HTTP mode |
-| Errors | Thrown `Error` messages shown as toasts | `HttpApiError` with backend `code` + `requestId`; errors remain visible |
+| Errors | Thrown `Error` messages shown as toasts | `HttpApiError` with backend `code` + `requestId` shown in an alert; errors remain visible |
 | Missing operations | Implemented in mock | Explicit `HttpTransportError` — no silent fallback |
 
-### HTTP-mode bootstrap screen
+### HTTP-mode identity & workspace console
 
-After an HTTP-mode login, the landing screen shows the backend identity (service, version, runtime
-role, active profiles, server time), the authenticated user and active workspace id, refresh and
-sign-out actions, and an explicit notice that feature screens are migrated per backend phase. This
-keeps HTTP mode honest: it never presents prototype mock data as backend results.
+After an HTTP-mode login, `src/screens/http-mode.tsx` renders the migrated identity/workspace slice:
+header with backend identity and account badge, theme toggle, refresh and sign-out; workspace
+selector with persisted selection; **Workspace** tab (settings form, create workspace, members and
+projects); **Profile & preferences** tab (display name, email, locale/timezone/theme preferences);
+and the screen-migration notice. It never presents prototype mock data as backend results.
 
 ## Getting started
 
 ### Prerequisites
 
-- **Node.js 20+** (verified with Node 22.15.0) and **pnpm** (verified with 9.15.9).
+- **Node.js 26 LTS** (pinned in `.nvmrc` as 26.15.1) and **pnpm 12.30.1** (`packageManager`).
   `pnpm install` uses the committed `pnpm-lock.yaml` (`--frozen-lockfile` in Docker).
 - For Playwright browser tests: run `pnpm exec playwright install chromium` once (downloads the
   pinned Chromium build).
 - For HTTP mode: the Spring Boot backend (`yippilo-studio-service`) reachable at
   `http://localhost:8080` (e.g. via its `compose.yaml`) or the full Compose stack that serves this
-  SPA behind nginx on `http://localhost:3000`.
+  SPA behind nginx on `http://localhost:3000`. Set `YIPPILO_ALLOW_REGISTRATION=true` on the backend
+  only if you want to run the cross-workspace Playwright flow (it registers a second user).
 - Optional, only for the legacy CDP scripts (`scripts/*.mjs`): a local Chrome/Chromium binary;
   set `CHROME_PATH` if it is not in a default location.
 
@@ -326,7 +335,9 @@ Copy `.env.example` to `.env.local` (git-ignored) for local overrides. Vite expo
 | `VITE_BACKEND_URL` | `http://localhost:8080` | Vite dev server proxy | Target for `/api` requests during `pnpm dev` only. Not used in production builds. |
 | `VITE_API_BASE_URL` | *(empty → same origin)* | `src/api/http-client.ts` | Optional base URL prepended to `/api/v1/...` requests in HTTP mode. Leave empty so requests go through the same-origin Vite/nginx proxy (cookies remain first-party; the backend has no CORS configuration). |
 | `CHROME_PATH` | *(auto-detected)* | legacy `scripts/*.mjs` | Chrome/Chromium executable for the CDP screenshot/smoke scripts. |
-| `E2E_BASE_URL` | *(unset)* | `playwright.config.ts` | When set, Playwright tests run against this already-running base URL instead of starting `pnpm dev`. Used for the `@http-phase1` live-stack checks. |
+| `E2E_BASE_URL` | *(unset)* | `playwright.config.ts` | When set, Playwright tests run against this already-running base URL instead of starting `pnpm dev`. Used for the `@http-phase1` / `@http-phase2` live-stack checks. |
+| `E2E_ADMIN_EMAIL` | `admin@yippilo.local` | Playwright `@phase-2` live flows | Administrator email used to sign in against the running stack. |
+| `E2E_ADMIN_PASSWORD` | *(unset — live flows skip)* | Playwright `@phase-2` live flows | Bootstrap administrator password (from `yippilo-studio-service/.env`). |
 
 Docker note: the companion backend's `docker/frontend.Dockerfile` builds this app with
 `VITE_API_MODE` passed as a build arg (default `http`) and writes it to `.env.production` before
@@ -379,10 +390,12 @@ and `__YIPPILO_API_MODE__ = 'mock'`.
 |---|---|---|
 | `src/api/client.test.ts` | 15 | Mock `/api/v1` behaviour: local admin login success/failure, snapshot isolation, provider add/validate/discovery/masking, rendering job lifecycle and ledger entries, duplicate publishing rejection, approval/cancel/reschedule/retry rules, script generation/versions/rewrite/hook/approval, topic dedupe and selection, exponential-free tick progression (`vi.useFakeTimers`). |
 | `src/lib/format.test.ts` | 15 | Formatting helpers used across screens (durations, relative time, currency/percent formatting, labels). |
-| `src/api/http-client.test.ts` | 5 | HTTP transport boundary: cookie-first-party fetch, CSRF token fetch + `X-XSRF-TOKEN` header on unsafe requests, problem+json decoding into `HttpApiError` (`status`, `code`, `requestId`, `message`), `HttpTransportError` for unmigrated operations, non-JSON error fallback. |
+| `src/api/http-client.test.ts` | 10 | HTTP transport boundary: cookie-first-party fetch, CSRF token fetch + `X-XSRF-TOKEN` header on unsafe requests, problem+json decoding into `HttpApiError`, `HttpTransportError` for unmigrated operations, profile PUT + workspace/member/project endpoints, 401 unauthorized listener signalling (not fired for failed login), `describeHttpError` formatting. |
+| `src/lib/workspace-selection.test.ts` | 5 | Pure helpers: active workspace selection priority/fallback, persisted workspace storage, preference string reads and merge that preserves unknown keys. |
+| `src/screens/http-mode.test.tsx` | 6 | HTTP console component (mocked client): loads session/workspaces/members/projects, saves workspace settings, switches workspace and persists selection, creates a workspace, saves profile/preferences, surfaces backend errors as alerts. |
 | `src/screens/platforms.test.tsx` | 4 | Social accounts screen: onboarding requirements per platform, seeded accounts with token health, simulated OAuth consent flow adding a second account, reconnect clears expiry warning. |
 
-Last verified result: **4 files, 39 tests passed**.
+Last verified result: **6 files, 55 tests passed**.
 
 ### Browser tests (Playwright)
 
@@ -393,11 +406,16 @@ failure, screenshot on failure, and 45 s test timeout.
 ```bash
 pnpm exec playwright install chromium                     # once, downloads the pinned Chromium
 
-# Mock-mode startup smoke (auto-starts pnpm dev)
-pnpm test:e2e -- --grep '@phase-1'
+# Mock-mode suites (auto-starts pnpm dev; live-stack specs skip explicitly without E2E_BASE_URL)
+pnpm test:e2e                    # 2 passed, 8 skipped (all live-stack specs)
+pnpm test:e2e --grep '@phase-1'  # mock smoke (both tests)
 
-# Live-stack checks against a running stack (backend Compose frontend or API)
-E2E_BASE_URL=http://localhost:3000 pnpm test:e2e -- --grep '@http-phase1'
+# Live-stack checks against a running HTTP-mode stack (Compose frontend or Vite dev server)
+E2E_BASE_URL=http://localhost:3000 E2E_ADMIN_PASSWORD='<bootstrap password>' \
+  pnpm test:e2e --grep '@http-phase1'   # 3 tests: system endpoint, HTTP login screen, 401 problem+json
+
+E2E_BASE_URL=http://localhost:3000 E2E_ADMIN_PASSWORD='<bootstrap password>' \
+  pnpm test:e2e --grep '@http-phase2'   # 5 tests: workspace/profile/expired-session/cross-tenant flows
 
 # Interactive debugging
 pnpm test:e2e:ui
@@ -406,7 +424,8 @@ pnpm test:e2e:ui
 | Spec | Tags | Scenario |
 |---|---|---|
 | `e2e/smoke.spec.ts` | `@phase-1` | Mock-mode journey: sign in from a fresh browser profile → dashboard renders without console errors; navigate to `/providers` → provider cards render. |
-| `e2e/http-connectivity.spec.ts` | `@phase-1 @http-phase1` | Against `E2E_BASE_URL`: `GET /api/v1/system/info` returns the service identity; the SPA loads and renders the HTTP-mode login screen; unauthenticated `GET /api/v1/workspaces` returns `401` `application/problem+json` with `code: UNAUTHENTICATED`. Skipped explicitly (not silently passed) when `E2E_BASE_URL` is unset. |
+| `e2e/http-connectivity.spec.ts` | `@phase-1 @http-phase1` | Against `E2E_BASE_URL`: `GET /api/v1/system/info` returns the service identity; the SPA loads and renders the HTTP-mode login screen; unauthenticated `GET /api/v1/workspaces` returns `401` `application/problem+json` with `code: UNAUTHENTICATED`. Skipped explicitly when `E2E_BASE_URL` is unset. |
+| `e2e/http-workspace-profile.spec.ts` | `@phase-2 @http-phase2` | Against `E2E_BASE_URL` + `E2E_ADMIN_PASSWORD`: login → workspace update → reload with persisted session; workspace selector switch + persisted selection; profile/preferences persistence; expired session (session cookie cleared) returns to login with notice and allows re-login; cross-workspace denial — a second registered user (requires `YIPPILO_ALLOW_REGISTRATION=true`, otherwise skipped with an explicit message) gets `403 WORKSPACE_ACCESS_DENIED` and only ever lists their own workspace. |
 
 `@phase-N` tags mirror the backend implementation phases, so a single phase slice can be run with
 `pnpm test:e2e -- --grep '@phase-N'`.
@@ -509,15 +528,19 @@ behaviour maps to a real component in the backend plan:
 
 | Gate | Command | Result |
 |---|---|---|
-| Type check | `pnpm typecheck` | PASS (exit 0) — strict TS over `src/`, `e2e/` and configs |
-| Lint | `pnpm lint` | PASS (exit 0) |
-| Unit/component tests | `pnpm test` | PASS — 4 files, **39 tests** |
-| Production build | `pnpm build` | PASS — entry chunk ≈ 380 kB (≈118 kB gzip), route chunks split |
-| Playwright mock smoke | `pnpm test:e2e -- --grep '@phase-1'` | PASS — 2 passed, 3 HTTP specs explicitly skipped (require `E2E_BASE_URL`) |
-| Playwright live stack | `E2E_BASE_URL=http://localhost:3000 pnpm test:e2e -- --grep '@http-phase1'` | 4 passed (system endpoint, SPA served, unauthenticated 401 problem+json); 1 follow-up: the HTTP-mode login-screen assertion failed while the running container served an older mock-mode bundle. Vite env inlining has since been switched to a compile-time `define`; rebuilding/re-running the container image is the remaining follow-up. |
+| Type check | `pnpm typecheck` | PASS (exit 0) — TypeScript 7.1.2 strict over `src/`, `e2e/` and configs |
+| Lint | `pnpm lint` | PASS (exit 0) — ESLint 10 + typescript-eslint 8.77 via TS 6 API alias |
+| Unit/component tests | `pnpm test` | PASS — 6 files, **55 tests** |
+| Production build | `pnpm build` | PASS — Vite 8.4.6 + Tailwind 4.3.5; entry chunk ≈ 383 kB (≈120 kB gzip) |
+| Playwright mock suite | `pnpm test:e2e` | PASS — 2 passed, 8 live-stack specs explicitly skipped (require `E2E_BASE_URL`) |
+| Playwright live stack — phase 1 | `E2E_BASE_URL=… pnpm test:e2e --grep '@http-phase1'` | PASS — 3/3 (system endpoint, HTTP-mode login screen on the containerised SPA, unauthenticated `401` problem+json) |
+| Playwright live stack — phase 2 | `E2E_BASE_URL=… E2E_ADMIN_PASSWORD=… pnpm test:e2e --grep '@http-phase2'` | PASS — 5/5 (workspace update + reload persistence, workspace switch + persisted selection, profile/preferences persistence, expired-session notice + re-login, cross-workspace denial with a second registered user) |
 
-Backend-side evidence (for the endpoints the HTTP transport calls) is kept in the backend
-repository: `./mvnw verify` and `./mvnw -Pintegration verify` (13 integration tests) both pass.
+The live-stack runs were executed against the backend Compose stack (`node:26-alpine` /
+`pnpm@12.30.1` frontend image built with `VITE_API_MODE=http`, API + PostgreSQL + RabbitMQ +
+SeaweedFS healthy, `YIPPILO_ALLOW_REGISTRATION=true` for the cross-workspace flow). Backend-side
+evidence lives in the backend repository: `./mvnw verify` and `./mvnw -Pintegration verify`
+(13 integration tests) both pass.
 
 ## Roadmap
 
@@ -528,7 +551,7 @@ a complete workflow** — never partially with silent mock fallback.
 | Backend phase | UI migration | Status |
 |---|---|---|
 | 1 — Foundation | Explicit mock/HTTP transport boundary, HTTP client + contract DTOs, HTTP-mode landing screen, Playwright scaffold | ✅ done |
-| 2 — Identity & workspaces | Login/session over HTTP wired; workspace selector, profile/preferences screens and HTTP-mode Playwright persistence + cross-workspace denial flows | ⏳ partial (login/session done; workspace UI pending) |
+| 2 — Identity & workspaces | Login/session, expired-session handling, workspace selector/settings/members/projects, profile/preferences, HTTP-mode Playwright persistence + cross-workspace denial flows; toolchain upgrade (Node 26 LTS, pnpm 12, React 19.3, Vite 8.4, TS 7.1, Tailwind 4.3) | ✅ done |
 | 3 — AI provider hub | Providers screen: persisted providers, credential add/validate (masked), model discovery, task routing, budgets, usage, health | ⏳ planned |
 | 4 — Content studio | Series/niches, topics with dedupe, scripts + versions + approve/reject, prompt templates, metadata; typed loading/error/empty states | ⏳ planned |
 | 5 — Media | Real uploads to object storage, generation jobs, asset library filters, progress events, provenance/version history | ⏳ planned |
@@ -536,7 +559,7 @@ a complete workflow** — never partially with silent mock fallback.
 | 7 — Social publishing | OAuth account management and readiness, publishing modal, calendar/history, safe retry, engagement metrics | ⏳ planned |
 | 8 — Automation | Calendar + automation screens on durable configs, approvals, queues/jobs, notifications; remove mock ticking from HTTP mode | ⏳ planned |
 | 9 — Billing/analytics/lifecycle | Dashboard, billing ledgers/budgets/export, analytics, settings, workspace export/deletion on persisted APIs | ⏳ planned |
-| 10 — Hardening & release | Full Playwright multi-step journeys (identity/content, render, publishing/automation, billing/lifecycle); toolchain upgrade (Node 26 LTS, pnpm 12, React 19.3, Vite 8, TypeScript 7, Tailwind 4) | ⏳ planned |
+| 10 — Hardening & release | Full Playwright multi-step journeys (identity/content, render, publishing/automation, billing/lifecycle) (toolchain upgrade already completed with Phase 2) | ⏳ planned |
 
 ## Troubleshooting
 
@@ -547,8 +570,9 @@ a complete workflow** — never partially with silent mock fallback.
 | HTTP requests return `403` right after login | CSRF token mismatch — re-fetch `GET /api/v1/auth/session` so the client has the current `XSRF-TOKEN` cookie; the HTTP client does this automatically when the cookie is missing. Hard-reload clears stale cookies. |
 | Changing `VITE_API_MODE` seems ignored | The mode is inlined at build/dev-server start. Restart `pnpm dev` / rebuild; in Docker the value is a build arg and the image must be rebuilt and the container recreated. |
 | `pnpm test:e2e` says no browser executable | Run `pnpm exec playwright install chromium` once. |
-| HTTP Playwright specs report “skipped” | They require `E2E_BASE_URL` pointing at a running stack, e.g. `E2E_BASE_URL=http://localhost:3000 pnpm test:e2e -- --grep '@http-phase1'`. |
-| `pnpm typecheck` fails on Playwright types | Dependencies are out of date — run `pnpm install` (the lockfile includes `@playwright/test`). |
+| HTTP Playwright specs report “skipped” | They require `E2E_BASE_URL` pointing at a running stack, e.g. `E2E_BASE_URL=http://localhost:3000 E2E_ADMIN_PASSWORD=… pnpm test:e2e --grep '@http-phase2'`. The cross-workspace test additionally needs `YIPPILO_ALLOW_REGISTRATION=true` on the backend (otherwise it skips with an explicit message). Note: use `--grep` directly after the script name (`pnpm test:e2e --grep …`), not `-- --grep`. |
+| `pnpm` install or `vite` fails on an older Node | The project requires Node 26 LTS and pnpm 12.30.1 (see `.nvmrc` / `packageManager`); run `nvm use` (or equivalent) and reinstall with `pnpm install`. |
+| Typecheck fails on Playwright types | Dependencies are out of date — run `pnpm install` (the lockfile includes `@playwright/test`). |
 | Legacy CDP scripts cannot find Chrome | Install Chrome/Chromium or set `CHROME_PATH=/path/to/chrome` (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
 | Mock data looks stale after edits | The mock database is in memory; reload the page or use Settings → reset (mock mode only). |
 

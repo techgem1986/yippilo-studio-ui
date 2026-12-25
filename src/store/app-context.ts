@@ -16,6 +16,9 @@ export interface AppContextValue {
   db: Database;
   apiMode: ApiMode;
   isAuthed: boolean;
+  /** Explicit notice shown on the login screen, e.g. after an expired HTTP session. */
+  sessionNotice: string | null;
+  clearSessionNotice: () => void;
   busy: string | null;
   isBusy: (label: string) => boolean;
   toasts: Toast[];
