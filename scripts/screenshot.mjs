@@ -6,11 +6,41 @@
  *   node scripts/screenshot.mjs [baseUrl] [outDir]
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 
 const BASE = process.argv[2] ?? 'http://localhost:3000';
 const OUT = process.argv[3] ?? './.screenshots';
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const resolveExecutable = (candidate) => {
+  if (!candidate) return undefined;
+  if (existsSync(candidate)) return candidate;
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    const resolved = join(dir, candidate);
+    if (existsSync(resolved)) return resolved;
+  }
+  return undefined;
+};
+const CHROME_CANDIDATES = [
+  process.env.CHROME_PATH,
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe') : undefined,
+  process.env.PROGRAMFILES ? join(process.env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe') : undefined,
+  process.env['PROGRAMFILES(X86)'] ? join(process.env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe') : undefined,
+  'google-chrome',
+  'chromium',
+  'chromium-browser',
+  'chrome',
+  'chrome.exe',
+  'chromium.exe',
+];
+const CHROME = CHROME_CANDIDATES.map(resolveExecutable).find(Boolean);
+if (!CHROME) {
+  throw new Error('Chrome/Chromium not found. Install it or set CHROME_PATH to its executable.');
+}
 const PORT = 9333;
 
 const ROUTES = [

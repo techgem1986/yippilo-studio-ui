@@ -25,7 +25,7 @@ Sign in with the pre-filled local admin account:
 | Command | What it does |
 |---|---|
 | `pnpm typecheck` | `tsc --noEmit` over app, tests and config |
-| `pnpm lint` | ESLint 9 flat config: `@eslint/js` + `typescript-eslint` + `react-hooks` + `react-refresh` |
+| `pnpm lint` | ESLint 10 flat config: `@eslint/js` + `typescript-eslint` + `react-hooks` + `react-refresh` |
 | `pnpm lint:fix` | same, with `--fix` |
 | `pnpm test` | Vitest (jsdom) unit + component tests, single run |
 | `pnpm test:watch` | Vitest in watch mode |
@@ -33,12 +33,16 @@ Sign in with the pre-filled local admin account:
 | `pnpm build` | `tsc --noEmit && vite build` |
 | `pnpm preview` | serve the production build on port 3000 |
 
-Dev-only scripts (headless Chrome over CDP, no extra dependencies):
+Dev-only scripts (headless Chrome/Chromium over CDP, no npm dependencies):
 
 ```bash
 node scripts/screenshot.mjs http://localhost:3000 ./.screenshots   # PNG of every route
 node scripts/smoke.mjs      http://localhost:3000                  # real clicks + assertions
 ```
+
+Install Chrome or Chromium and ensure it is discoverable on your PATH or at a recognized absolute path. Set
+`CHROME_PATH` when the executable is outside the default locations (for example,
+`CHROME_PATH=/opt/google/chrome node scripts/smoke.mjs`).
 
 `smoke.mjs` signs in, queues a render and waits for it to finish, schedules a publish from the editor, onboards a social
 account through the OAuth consent flow (including a second account for one platform), reconnects an expired token, opens a
