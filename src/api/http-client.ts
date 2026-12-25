@@ -1,13 +1,27 @@
+import { readStoredWorkspaceId } from '@/lib/workspace-selection';
 import type {
+  AddCredentialRequest,
+  BudgetDto,
+  BudgetRequest,
   CreateWorkspaceRequest,
+  CredentialDto,
   LoginRequest,
+  ModelDiscoveryDto,
   PageResponse,
   ProblemDetails,
   ProjectDto,
+  ProviderDto,
+  ProviderHealthDto,
+  ProviderModelDto,
+  RegisterProviderRequest,
   SessionResponse,
   SystemInfo,
+  TaskMappingDto,
+  TaskMappingRequest,
   UpdateProfileRequest,
+  UpdateProviderRequest,
   UpdateWorkspaceRequest,
+  UsageSummaryDto,
   UserDto,
   WorkspaceDto,
   WorkspaceMemberDto,
@@ -148,6 +162,84 @@ export class YippiloHttpClient {
     return this.request<ProjectDto[]>(`/api/v1/workspaces/${workspaceId}/projects`);
   }
 
+  /* ---------------- Phase 3: AI provider hub ---------------- */
+
+  listProviders(): Promise<ProviderDto[]> {
+    return this.request<ProviderDto[]>('/api/v1/providers');
+  }
+
+  registerProvider(body: RegisterProviderRequest): Promise<ProviderDto> {
+    return this.request<ProviderDto>('/api/v1/providers', { method: 'POST', body });
+  }
+
+  updateProvider(id: string, patch: UpdateProviderRequest): Promise<ProviderDto> {
+    return this.request<ProviderDto>(`/api/v1/providers/${id}`, { method: 'PATCH', body: patch });
+  }
+
+  discoverModels(providerId: string): Promise<ModelDiscoveryDto> {
+    return this.request<ModelDiscoveryDto>(`/api/v1/providers/${providerId}/models/discover`, {
+      method: 'POST',
+    });
+  }
+
+  probeProviderHealth(providerId: string): Promise<ProviderHealthDto> {
+    return this.request<ProviderHealthDto>(`/api/v1/providers/${providerId}/health`, {
+      method: 'POST',
+    });
+  }
+
+  listCredentials(): Promise<CredentialDto[]> {
+    return this.request<CredentialDto[]>('/api/v1/providers/credentials');
+  }
+
+  addCredential(body: AddCredentialRequest): Promise<CredentialDto> {
+    return this.request<CredentialDto>('/api/v1/providers/credentials', { method: 'POST', body });
+  }
+
+  deleteCredential(id: string): Promise<void> {
+    return this.request<void>(`/api/v1/providers/credentials/${id}`, { method: 'DELETE' });
+  }
+
+  validateCredential(id: string): Promise<CredentialDto> {
+    return this.request<CredentialDto>(`/api/v1/providers/credentials/${id}/validate`, {
+      method: 'POST',
+    });
+  }
+
+  setCredentialBudget(id: string, body: BudgetRequest): Promise<CredentialDto> {
+    return this.request<CredentialDto>(`/api/v1/providers/credentials/${id}/budget`, {
+      method: 'PUT',
+      body,
+    });
+  }
+
+  listModels(): Promise<ProviderModelDto[]> {
+    return this.request<ProviderModelDto[]>('/api/v1/models');
+  }
+
+  toggleModel(id: string, enabled: boolean): Promise<ProviderModelDto> {
+    return this.request<ProviderModelDto>(`/api/v1/models/${id}`, {
+      method: 'PATCH',
+      body: { enabled },
+    });
+  }
+
+  listTaskMappings(): Promise<TaskMappingDto[]> {
+    return this.request<TaskMappingDto[]>('/api/v1/models/task-mapping');
+  }
+
+  setTaskMapping(body: TaskMappingRequest): Promise<TaskMappingDto> {
+    return this.request<TaskMappingDto>('/api/v1/models/task-mapping', { method: 'PUT', body });
+  }
+
+  usageSummary(): Promise<UsageSummaryDto> {
+    return this.request<UsageSummaryDto>('/api/v1/usage/summary');
+  }
+
+  listBudgets(): Promise<BudgetDto[]> {
+    return this.request<BudgetDto[]>('/api/v1/billing/budgets');
+  }
+
   /** Explicit failure for operations that have not been migrated to the HTTP transport yet. */
   notMigrated(operation: string): never {
     throw new HttpTransportError(operation);
@@ -156,6 +248,11 @@ export class YippiloHttpClient {
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const method = options.method ?? 'GET';
     const headers: Record<string, string> = { Accept: 'application/json' };
+    const workspaceId = readStoredWorkspaceId();
+    if (workspaceId) {
+      // The backend verifies membership for this workspace; it never trusts a client field alone.
+      headers['X-Workspace-Id'] = workspaceId;
+    }
     let body: string | undefined;
     if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';

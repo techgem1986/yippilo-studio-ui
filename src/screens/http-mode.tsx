@@ -19,8 +19,9 @@ import {
   withPreferenceStrings,
 } from '@/lib/workspace-selection';
 import { useApp } from '@/store/app-context';
+import { HttpProvidersScreen } from './http-providers';
 
-type HttpModeTab = 'workspace' | 'profile';
+type HttpModeTab = 'workspace' | 'profile' | 'providers';
 
 interface WorkspaceFormState {
   name: string;
@@ -328,6 +329,7 @@ export function HttpModeScreen() {
             onChange={setTab}
             items={[
               { value: 'workspace', label: 'Workspace' },
+              { value: 'providers', label: 'AI providers' },
               { value: 'profile', label: 'Profile & preferences' },
             ]}
           />
@@ -340,7 +342,9 @@ export function HttpModeScreen() {
           </span>
         </div>
 
-        {tab === 'workspace' ? (
+        {tab === 'providers' ? (
+          <HttpProvidersScreen workspaceId={activeWorkspaceId} />
+        ) : tab === 'workspace' ? (
           <div className="mt-4 grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
             <Panel>
               <PanelHeader

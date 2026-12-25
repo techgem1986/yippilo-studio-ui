@@ -210,4 +210,19 @@ describe('YippiloHttpClient', () => {
     expect(describeHttpError(new Error('Network down'))).toBe('Network down');
     expect(describeHttpError('boom')).toBe('Unexpected error');
   });
+
+  it('sends the selected workspace header for tenant-scoped provider calls', async () => {
+    localStorage.setItem('yippilo-studio-ui.activeWorkspaceId', 'ws-123');
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse(200, []));
+
+    await new YippiloHttpClient().listProviders();
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/providers');
+    expect((fetchMock.mock.calls[0][1]?.headers as Record<string, string>)['X-Workspace-Id']).toBe(
+      'ws-123',
+    );
+    localStorage.removeItem('yippilo-studio-ui.activeWorkspaceId');
+  });
 });
