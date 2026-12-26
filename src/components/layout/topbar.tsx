@@ -2,27 +2,35 @@ import { Bell, CheckCheck, Moon, Search, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '@/api/client';
+import { apiMode } from '@/api/transport';
 import { Badge, Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { useOptionalHttpWorkspace } from '@/screens/http-workspace-context';
 import { useApp } from '@/store/app-context';
 import { TITLES } from './nav';
 
 export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const { db, theme, toggleTheme, act } = useApp();
+  const httpCtx = useOptionalHttpWorkspace();
+  const http = apiMode === 'http' ? httpCtx : null;
   const location = useLocation();
   const [bellOpen, setBellOpen] = useState(false);
 
-  const unread = db.notifications.filter((n) => !n.read).length;
+  const unread = http ? 0 : db.notifications.filter((n) => !n.read).length;
   const workspace = db.workspaces.find((w) => w.id === db.activeWorkspaceId) ?? db.workspaces[0];
+  const httpWorkspace = http
+    ? (http.workspace ?? http.workspaces.find((item) => item.id === http.activeWorkspaceId) ?? null)
+    : null;
+  const subtitle = http
+    ? `${httpWorkspace?.name ?? 'No workspace selected'} · ${httpWorkspace?.timezone ?? '—'} · backend API`
+    : `${workspace?.name} · ${workspace?.timezone} · mock API`;
   const title = TITLES[location.pathname] ?? 'Yippilo Studio';
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-panel/60 px-5 backdrop-blur">
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold">{title}</div>
-        <div className="truncate text-[11px] text-muted">
-          {workspace?.name} · {workspace?.timezone} · mock API
-        </div>
+        <div className="truncate text-[11px] text-muted">{subtitle}</div>
       </div>
 
       <button
@@ -46,21 +54,29 @@ export function Topbar({ onOpenPalette }: { onOpenPalette: () => void }) {
             <div className="absolute right-0 z-40 mt-2 w-[360px] rounded-xl border border-line bg-panel p-2 shadow-pop">
               <div className="flex items-center justify-between px-2 py-1.5">
                 <span className="text-xs font-semibold">Notifications</span>
-                <button className="flex items-center gap-1 text-[11px] text-muted hover:text-fg" onClick={() => act('notifications', () => api.notifications.markAllRead())}>
-                  <CheckCheck className="h-3 w-3" /> Mark all read
-                </button>
+                {http ? null : (
+                  <button className="flex items-center gap-1 text-[11px] text-muted hover:text-fg" onClick={() => act('notifications', () => api.notifications.markAllRead())}>
+                    <CheckCheck className="h-3 w-3" /> Mark all read
+                  </button>
+                )}
               </div>
-              <div className="max-h-[320px] space-y-1 overflow-y-auto">
-                {db.notifications.map((n) => (
-                  <div key={n.id} className={cn('rounded-lg border px-2.5 py-2', n.read ? 'border-transparent' : 'border-line bg-panel2')}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold">{n.title}</span>
-                      <Badge tone={n.level === 'ERROR' ? 'danger' : n.level === 'WARNING' ? 'warning' : n.level === 'SUCCESS' ? 'success' : 'primary'}>{n.level}</Badge>
+              {http ? (
+                <div className="px-3 py-6 text-center text-xs text-muted">
+                  Notifications are not backed by the API yet (Phase 8).
+                </div>
+              ) : (
+                <div className="max-h-[320px] space-y-1 overflow-y-auto">
+                  {db.notifications.map((n) => (
+                    <div key={n.id} className={cn('rounded-lg border px-2.5 py-2', n.read ? 'border-transparent' : 'border-line bg-panel2')}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold">{n.title}</span>
+                        <Badge tone={n.level === 'ERROR' ? 'danger' : n.level === 'WARNING' ? 'warning' : n.level === 'SUCCESS' ? 'success' : 'primary'}>{n.level}</Badge>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-muted">{n.body}</p>
                     </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-muted">{n.body}</p>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </>
         ) : null}

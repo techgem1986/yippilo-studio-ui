@@ -84,7 +84,7 @@ const providers: Provider[] = [
     providerCode: 'huggingface',
     providerName: 'Hugging Face',
     vendor: 'Hugging Face',
-    baseUrl: 'https://api-inference.huggingface.co',
+    baseUrl: 'https://router.huggingface.co',
     authType: 'API_KEY',
     enabled: true,
     supportedCapabilities: ['TEXT', 'IMAGE', 'VIDEO'],

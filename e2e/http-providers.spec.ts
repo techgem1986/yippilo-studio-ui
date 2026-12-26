@@ -27,11 +27,11 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel(/Password/).fill(password);
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByText('Yippilo Studio — HTTP mode')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('link', { name: 'AI Providers' })).toBeVisible({ timeout: 15_000 });
 }
 
 async function openProvidersTab(page: Page) {
-  await page.getByRole('button', { name: 'AI providers' }).click();
+  await page.getByRole('link', { name: 'AI Providers' }).click();
   await expect(page.getByText('Built-in providers are seeded from the adapter catalog')).toBeVisible();
   await expect(page.getByText('Google Gemini', { exact: true }).first()).toBeVisible({
     timeout: 15_000,
@@ -60,7 +60,7 @@ test.describe('@phase-3 @http-phase3 HTTP provider hub flows', () => {
     await expect(page.getByText('ElevenLabs', { exact: true }).first()).toBeVisible();
 
     const registerButton = page.getByRole('button', { name: 'Register provider' });
-    const urlInput = page.getByLabel('Base URL');
+    const urlInput = page.getByLabel('Base URL', { exact: true });
 
     // Private-network endpoint must be rejected by the backend SSRF guard (visible error).
     await urlInput.fill('http://10.0.0.5/v1');
@@ -80,7 +80,7 @@ test.describe('@phase-3 @http-phase3 HTTP provider hub flows', () => {
     expect([201, 409]).toContain(response.status());
 
     await page.reload();
-    await expect(page.getByText('Yippilo Studio — HTTP mode')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('link', { name: 'AI Providers' })).toBeVisible({ timeout: 15_000 });
     await openProvidersTab(page);
     await expect(
       page.getByRole('cell').filter({ hasText: 'openai_compatible' }).first(),
@@ -174,7 +174,7 @@ test.describe('@phase-3 @http-phase3 HTTP provider hub flows', () => {
     const providerName = setup.providerName;
 
     await page.reload();
-    await expect(page.getByText('Yippilo Studio — HTTP mode')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('link', { name: 'AI Providers' })).toBeVisible({ timeout: 15_000 });
     await openProvidersTab(page);
 
     const stamp = Date.now();

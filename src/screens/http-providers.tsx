@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import type {
   BudgetDto,
+  CapabilityDto,
   CredentialDto,
   ProviderDto,
   ProviderModelDto,
@@ -25,6 +26,8 @@ const TASK_CAPABILITY: Record<TaskTypeDto, string> = {
   SPEECH_TO_TEXT: 'TRANSCRIBE',
   MUSIC_GENERATION: 'MUSIC',
 };
+
+const CAPABILITY_OPTIONS: CapabilityDto[] = ['TEXT', 'IMAGE', 'VIDEO', 'SPEECH', 'TRANSCRIBE', 'MUSIC'];
 
 const HEALTH_TONE: Record<ProviderDto['health'], 'success' | 'warning' | 'danger' | 'neutral'> = {
   HEALTHY: 'success',
@@ -65,6 +68,8 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
   const [credKey, setCredKey] = useState('');
   const [credBudget, setCredBudget] = useState('');
   const [budgetDrafts, setBudgetDrafts] = useState<Record<string, string>>({});
+  const [urlEdit, setUrlEdit] = useState<{ id: string; value: string } | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!workspaceId) {
@@ -143,11 +148,26 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
     }
   }
 
+  const header = (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">AI Providers</h1>
+        <p className="mt-1 text-xs text-muted">
+          {providers.length} providers configured · {credentials.length} credentials masked · provider
+          hub backed by the local API
+        </p>
+      </div>
+    </div>
+  );
+
   if (!workspaceId) {
     return (
-      <Panel className="mt-4 p-6 text-xs text-muted">
-        Select a workspace to manage AI providers and credentials.
-      </Panel>
+      <div className="space-y-5">
+        {header}
+        <Panel className="p-6 text-xs text-muted">
+          Select a workspace to manage AI providers and credentials.
+        </Panel>
+      </div>
     );
   }
 
@@ -204,6 +224,25 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
     });
   }
 
+  function saveBaseUrl(provider: ProviderDto) {
+    const value = urlEdit?.value.trim() ?? '';
+    if (!value) return;
+    void run(`url-${provider.id}`, async () => {
+      await httpClient.updateProvider(provider.id, { baseUrl: value });
+      setUrlEdit(null);
+      return `Updated Base URL for ${provider.providerName}.`;
+    });
+  }
+
+  function deleteProvider(provider: ProviderDto) {
+    void run(`delete-provider-${provider.id}`, async () => {
+      await httpClient.deleteProvider(provider.id);
+      setDeleteConfirmId(null);
+      if (urlEdit?.id === provider.id) setUrlEdit(null);
+      return `Removed provider ${provider.providerName} from this workspace. Workspace credentials and routes were removed.`;
+    });
+  }
+
   function discoverModels(provider: ProviderDto) {
     void run(`discover-${provider.id}`, async () => {
       const discovery = await httpClient.discoverModels(provider.id);
@@ -222,7 +261,8 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
   function validateCredential(credential: CredentialDto) {
     void run(`validate-${credential.id}`, async () => {
       const updated = await httpClient.validateCredential(credential.id);
-      return `${credential.credentialName} validation status: ${updated.validationStatus}.`;
+      const detail = updated.validationDetail ? ` — ${updated.validationDetail}` : '';
+      return `${credential.credentialName} validation status: ${updated.validationStatus}${detail}`;
     });
   }
 
@@ -254,6 +294,21 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
     });
   }
 
+  function toggleModelCapability(model: ProviderModelDto, capability: CapabilityDto) {
+    const current = model.capabilities as string[];
+    const next = current.includes(capability)
+      ? current.filter((item) => item !== capability)
+      : [...current, capability];
+    if (next.length === 0) {
+      setError('A model must keep at least one capability.');
+      return;
+    }
+    void run(`cap-${model.id}`, async () => {
+      const updated = await httpClient.setModelCapabilities(model.id, next);
+      return `${updated.displayName} capabilities: ${updated.capabilities.join(', ')} (${updated.capabilitiesSource}).`;
+    });
+  }
+
   function changeMapping(mapping: TaskMappingDto, modelId: string | null, fallbackModelId?: string | null) {
     const primary = modelId || null;
     const fallback = fallbackModelId === undefined ? mapping.fallbackModelId ?? null : fallbackModelId;
@@ -279,7 +334,8 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
   }
 
   return (
-    <div className="mt-4 space-y-4">
+    <div className="space-y-5">
+      {header}
       {error ? (
         <div
           role="alert"
@@ -385,17 +441,23 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
             </thead>
             <tbody>
               {providers.map((provider) => (
-                <tr key={provider.id}>
-                  <td>
-                    <div className="text-xs font-semibold">{provider.providerName}</div>
-                    <div className="font-mono text-[10px] text-muted">
-                      {provider.providerCode}
-                      {provider.customEndpoint ? ' · custom' : ''}
-                    </div>
-                  </td>
-                  <td className="max-w-[220px] truncate font-mono text-[10px] text-muted">
-                    {provider.baseUrl}
-                  </td>
+                <Fragment key={provider.id}>
+                  <tr>
+                    <td>
+                      <div className="text-xs font-semibold">{provider.providerName}</div>
+                      <div className="font-mono text-[10px] text-muted">
+                        {provider.providerCode}
+                        {provider.customEndpoint ? ' · custom' : ''}
+                      </div>
+                    </td>
+                    <td className="max-w-[220px] font-mono text-[10px] text-muted">
+                      <div className="truncate">{provider.baseUrl}</div>
+                      {provider.baseUrl.includes('YOUR_ACCOUNT_ID') ? (
+                        <div className="mt-0.5 font-sans text-[10px] text-warning">
+                          Set your account id with <strong>Edit URL</strong>
+                        </div>
+                      ) : null}
+                    </td>
                   <td>
                     <div className="flex flex-wrap gap-1">
                       {provider.supportedCapabilities.map((capability) => (
@@ -441,15 +503,90 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                       <Button
                         size="sm"
                         variant="secondary"
+                        aria-label={`Edit provider URL for ${provider.providerName}`}
+                        onClick={() => setUrlEdit({ id: provider.id, value: provider.baseUrl })}
+                      >
+                        Edit URL
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
                         aria-label={`Toggle provider ${provider.providerName}`}
                         onClick={() => toggleProvider(provider)}
                         disabled={busy === `provider-${provider.id}`}
                       >
                         {provider.enabled ? 'Disable' : 'Enable'}
                       </Button>
+                      {deleteConfirmId === provider.id ? (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          aria-label={`Confirm delete provider ${provider.providerName}`}
+                          onClick={() => deleteProvider(provider)}
+                          disabled={busy === `delete-provider-${provider.id}`}
+                        >
+                          Confirm delete
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Delete provider ${provider.providerName}`}
+                          onClick={() => setDeleteConfirmId(provider.id)}
+                        >
+                          Delete
+                        </Button>
+                      )}
                     </div>
                   </td>
-                </tr>
+                  </tr>
+                  {urlEdit?.id === provider.id ? (
+                    <tr>
+                      <td colSpan={6}>
+                        <form
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            saveBaseUrl(provider);
+                          }}
+                          className="flex flex-wrap items-end gap-2 py-1"
+                        >
+                          <div className="min-w-[320px] flex-1">
+                            <Field
+                              label={`Base URL for ${provider.providerName}`}
+                              hint="Cloudflare Workers AI needs your account id in the URL: https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai"
+                            >
+                              <Input
+                                aria-label={`Base URL for ${provider.providerName}`}
+                                value={urlEdit.value}
+                                onChange={(event) =>
+                                  setUrlEdit({ id: provider.id, value: event.target.value })
+                                }
+                                maxLength={2048}
+                                required
+                              />
+                            </Field>
+                          </div>
+                          <Button
+                            type="submit"
+                            size="sm"
+                            variant="primary"
+                            disabled={busy === `url-${provider.id}`}
+                          >
+                            {busy === `url-${provider.id}` ? 'Saving…' : 'Save URL'}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setUrlEdit(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </form>
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -486,13 +623,16 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
               maxLength={120}
             />
           </Field>
-          <Field label="Billing mode">
+          <Field
+            label="Billing mode"
+            hint="BYOK = your own provider API key (uses your provider account). MANAGED = platform credits via a hosted billing gateway, which is not configured in this local build — keep BYOK."
+          >
             <Select
               value={credMode}
               onChange={(event) => setCredMode(event.target.value as 'BYOK' | 'MANAGED')}
             >
-              <option value="BYOK">BYOK</option>
-              <option value="MANAGED">MANAGED</option>
+              <option value="BYOK">BYOK — my own provider API key</option>
+              <option value="MANAGED">MANAGED — platform credits (not configured)</option>
             </Select>
           </Field>
           <Field label="API key">
@@ -649,6 +789,34 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                         </Badge>
                       ))}
                       <Badge tone="violet">{model.capabilitiesSource}</Badge>
+                      {model.pricing && Object.keys(model.pricing).length > 0 ? (
+                        <Badge tone="success">PRICING</Badge>
+                      ) : (
+                        <Badge tone="warning">NO PRICING</Badge>
+                      )}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                      <span className="text-[10px] uppercase tracking-wide text-muted">Tag</span>
+                      {CAPABILITY_OPTIONS.map((capability) => {
+                        const active = (model.capabilities as string[]).includes(capability);
+                        return (
+                          <button
+                            key={capability}
+                            type="button"
+                            aria-label={`${active ? 'Remove' : 'Add'} ${capability} capability for ${model.displayName}`}
+                            aria-pressed={active}
+                            onClick={() => toggleModelCapability(model, capability)}
+                            disabled={busy === `cap-${model.id}`}
+                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition ${
+                              active
+                                ? 'border-primary/60 bg-primary/15 text-primary'
+                                : 'border-line bg-panel text-muted hover:border-primary/40'
+                            }`}
+                          >
+                            {capability}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                   <Switch

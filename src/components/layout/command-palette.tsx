@@ -1,5 +1,6 @@
 import { Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { apiMode } from '@/api/transport';
 import { useApp } from '@/store/app-context';
 
 export interface PaletteEntry {
@@ -24,10 +25,15 @@ export function CommandPalette({ entries, onClose, onNavigate }: { entries: Pale
 
   const results = useMemo<PaletteEntry[]>(() => {
     const q = query.trim().toLowerCase();
+    const pages = entries.filter((e) => e.label.toLowerCase().includes(q));
+    // HTTP mode never surfaces mock records from the prototype database.
+    if (apiMode === 'http') {
+      return pages.slice(0, 12);
+    }
     const videos = db.videos.filter((v) => v.title.toLowerCase().includes(q)).map((v) => ({ label: v.title, hint: `video · ${v.productionStatus}`, to: `/editor?video=${v.id}` }));
     const series = db.series.filter((s) => s.name.toLowerCase().includes(q)).map((s) => ({ label: s.name, hint: 'series', to: `/series?series=${s.id}` }));
     const providers = db.providers.filter((p) => p.providerName.toLowerCase().includes(q)).map((p) => ({ label: p.providerName, hint: 'provider', to: '/providers' }));
-    return [...entries.filter((e) => e.label.toLowerCase().includes(q)), ...videos, ...series, ...providers].slice(0, 12);
+    return [...pages, ...videos, ...series, ...providers].slice(0, 12);
   }, [db, entries, query]);
 
   return (

@@ -1,13 +1,25 @@
 import { LogOut, Sparkles } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import api from '@/api/client';
+import { apiMode } from '@/api/transport';
 import { Button, Select, StatusDot } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { useOptionalHttpWorkspace } from '@/screens/http-workspace-context';
 import { useApp } from '@/store/app-context';
 import { NAV } from './nav';
 
+function initials(name: string): string {
+  return name
+    .split(' ')
+    .map((part) => part[0])
+    .join('');
+}
 export function Sidebar() {
   const { db, logout, act } = useApp();
+  const httpCtx = useOptionalHttpWorkspace();
+  const http = apiMode === 'http' ? httpCtx : null;
+  const displayName = http ? (http.user?.displayName ?? 'Backend session') : db.user.displayName;
+  const email = http ? (http.user?.email ?? '') : db.user.email;
 
   return (
     <aside className="hidden w-[236px] shrink-0 flex-col border-r border-line bg-panel/70 md:flex">
@@ -22,18 +34,35 @@ export function Sidebar() {
       </div>
 
       <div className="px-3 pb-3">
-        <Select
-          value={db.activeWorkspaceId}
-          onChange={(e) => act('workspace', () => api.workspace.setActive(e.target.value))}
-          className="h-9 text-xs"
-          aria-label="Workspace"
-        >
-          {db.workspaces.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name} · {w.workspaceType}
-            </option>
-          ))}
-        </Select>
+        {http ? (
+          <Select
+            value={http.activeWorkspaceId ?? ''}
+            onChange={(event) => http.selectWorkspace(event.target.value || null)}
+            className="h-9 text-xs"
+            aria-label="Workspace"
+            disabled={http.workspaces.length === 0}
+          >
+            {http.workspaces.length === 0 ? <option value="">No workspaces</option> : null}
+            {http.workspaces.map((workspace) => (
+              <option key={workspace.id} value={workspace.id}>
+                {workspace.name} · {workspace.workspaceType}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <Select
+            value={db.activeWorkspaceId}
+            onChange={(e) => act('workspace', () => api.workspace.setActive(e.target.value))}
+            className="h-9 text-xs"
+            aria-label="Workspace"
+          >
+            {db.workspaces.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name} · {w.workspaceType}
+              </option>
+            ))}
+          </Select>
+        )}
       </div>
 
       <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
@@ -63,22 +92,30 @@ export function Sidebar() {
       </nav>
 
       <div className="border-t border-line p-3">
-        <div className="mb-2 flex items-center justify-between rounded-lg border border-success/25 bg-success/10 px-2.5 py-2 text-[11px] text-success">
-          <span className="flex items-center gap-1.5">
-            <StatusDot tone="neutral" /> Mock secrets masked
-          </span>
-          <span className="font-mono text-[10px] opacity-80">{db.settings.encryptionKeyVersion}</span>
-        </div>
+        {http ? (
+          <div className="mb-2 flex items-center justify-between rounded-lg border border-success/25 bg-success/10 px-2.5 py-2 text-[11px] text-success">
+            <span className="flex items-center gap-1.5">
+              <StatusDot tone="success" /> Backend session
+            </span>
+            <span className="font-mono text-[10px] opacity-80">
+              {http.systemInfo?.runtimeRole?.toLowerCase() ?? 'api'}
+            </span>
+          </div>
+        ) : (
+          <div className="mb-2 flex items-center justify-between rounded-lg border border-success/25 bg-success/10 px-2.5 py-2 text-[11px] text-success">
+            <span className="flex items-center gap-1.5">
+              <StatusDot tone="neutral" /> Mock secrets masked
+            </span>
+            <span className="font-mono text-[10px] opacity-80">{db.settings.encryptionKeyVersion}</span>
+          </div>
+        )}
         <div className="flex items-center gap-2.5 px-1 py-1.5">
           <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-violet to-primary text-[11px] font-semibold text-white">
-            {db.user.displayName
-              .split(' ')
-              .map((s) => s[0])
-              .join('')}
+            {initials(displayName)}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-semibold">{db.user.displayName}</div>
-            <div className="truncate text-[10px] text-muted">{db.user.email}</div>
+            <div className="truncate text-xs font-semibold">{displayName}</div>
+            <div className="truncate text-[10px] text-muted">{email}</div>
           </div>
           <Button variant="ghost" size="icon" title="Sign out" onClick={logout}>
             <LogOut className="h-4 w-4" />

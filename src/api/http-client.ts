@@ -3,23 +3,41 @@ import type {
   AddCredentialRequest,
   BudgetDto,
   BudgetRequest,
+  CreateSeriesRequest,
   CreateWorkspaceRequest,
   CredentialDto,
+  GenerateScriptRequest,
+  GenerateTopicsRequest,
+  HookResponse,
+  JobDto,
+  JobPageDto,
   LoginRequest,
   ModelDiscoveryDto,
+  NicheDto,
+  NicheRequest,
   PageResponse,
+  PlatformMetadataDto,
   ProblemDetails,
   ProjectDto,
+  PromptTemplateDto,
+  PromptTemplateRequest,
   ProviderDto,
   ProviderHealthDto,
   ProviderModelDto,
   RegisterProviderRequest,
+  SaveVersionRequest,
+  ScriptDto,
+  ScriptVersionDto,
+  SeriesDto,
   SessionResponse,
   SystemInfo,
   TaskMappingDto,
   TaskMappingRequest,
+  TopicDto,
   UpdateProfileRequest,
   UpdateProviderRequest,
+  UpdateScriptRequest,
+  UpdateSeriesRequest,
   UpdateWorkspaceRequest,
   UsageSummaryDto,
   UserDto,
@@ -176,6 +194,10 @@ export class YippiloHttpClient {
     return this.request<ProviderDto>(`/api/v1/providers/${id}`, { method: 'PATCH', body: patch });
   }
 
+  deleteProvider(id: string): Promise<void> {
+    return this.request<void>(`/api/v1/providers/${id}`, { method: 'DELETE' });
+  }
+
   discoverModels(providerId: string): Promise<ModelDiscoveryDto> {
     return this.request<ModelDiscoveryDto>(`/api/v1/providers/${providerId}/models/discover`, {
       method: 'POST',
@@ -224,6 +246,13 @@ export class YippiloHttpClient {
     });
   }
 
+  setModelCapabilities(id: string, capabilities: string[]): Promise<ProviderModelDto> {
+    return this.request<ProviderModelDto>(`/api/v1/models/${id}/capabilities`, {
+      method: 'PUT',
+      body: { capabilities },
+    });
+  }
+
   listTaskMappings(): Promise<TaskMappingDto[]> {
     return this.request<TaskMappingDto[]>('/api/v1/models/task-mapping');
   }
@@ -238,6 +267,116 @@ export class YippiloHttpClient {
 
   listBudgets(): Promise<BudgetDto[]> {
     return this.request<BudgetDto[]>('/api/v1/billing/budgets');
+  }
+
+  /* ---------------- Phase 4: content studio ---------------- */
+
+  listNiches(): Promise<NicheDto[]> {
+    return this.request<NicheDto[]>('/api/v1/niches');
+  }
+
+  createNiche(body: NicheRequest): Promise<NicheDto> {
+    return this.request<NicheDto>('/api/v1/niches', { method: 'POST', body });
+  }
+
+  listSeries(): Promise<SeriesDto[]> {
+    return this.request<SeriesDto[]>('/api/v1/series');
+  }
+
+  createSeries(body: CreateSeriesRequest): Promise<SeriesDto> {
+    return this.request<SeriesDto>('/api/v1/series', { method: 'POST', body });
+  }
+
+  updateSeries(id: string, patch: UpdateSeriesRequest): Promise<SeriesDto> {
+    return this.request<SeriesDto>(`/api/v1/series/${id}`, { method: 'PUT', body: patch });
+  }
+
+  deleteSeries(id: string): Promise<void> {
+    return this.request<void>(`/api/v1/series/${id}`, { method: 'DELETE' });
+  }
+
+  listTopics(seriesId: string): Promise<TopicDto[]> {
+    return this.request<TopicDto[]>(`/api/v1/topics?seriesId=${encodeURIComponent(seriesId)}`);
+  }
+
+  generateTopics(body: GenerateTopicsRequest): Promise<JobDto> {
+    return this.request<JobDto>('/api/v1/topics/generate', { method: 'POST', body });
+  }
+
+  selectTopic(id: string): Promise<TopicDto> {
+    return this.request<TopicDto>(`/api/v1/topics/${id}/select`, { method: 'POST' });
+  }
+
+  listScripts(seriesId?: string): Promise<ScriptDto[]> {
+    const query = seriesId ? `?seriesId=${encodeURIComponent(seriesId)}` : '';
+    return this.request<ScriptDto[]>(`/api/v1/scripts${query}`);
+  }
+
+  generateScript(body: GenerateScriptRequest): Promise<JobDto> {
+    return this.request<JobDto>('/api/v1/scripts/generate', { method: 'POST', body });
+  }
+
+  getScript(id: string): Promise<ScriptDto> {
+    return this.request<ScriptDto>(`/api/v1/scripts/${id}`);
+  }
+
+  updateScript(id: string, body: UpdateScriptRequest): Promise<ScriptDto> {
+    return this.request<ScriptDto>(`/api/v1/scripts/${id}`, { method: 'PUT', body });
+  }
+
+  listScriptVersions(id: string): Promise<ScriptVersionDto[]> {
+    return this.request<ScriptVersionDto[]>(`/api/v1/scripts/${id}/versions`);
+  }
+
+  saveScriptVersion(id: string, body: SaveVersionRequest): Promise<ScriptVersionDto> {
+    return this.request<ScriptVersionDto>(`/api/v1/scripts/${id}/versions`, {
+      method: 'POST',
+      body,
+    });
+  }
+
+  rewriteScript(id: string): Promise<ScriptDto> {
+    return this.request<ScriptDto>(`/api/v1/scripts/${id}/rewrite`, { method: 'POST' });
+  }
+
+  generateScriptHook(id: string): Promise<HookResponse> {
+    return this.request<HookResponse>(`/api/v1/scripts/${id}/hook`, { method: 'POST' });
+  }
+
+  approveScript(id: string): Promise<ScriptDto> {
+    return this.request<ScriptDto>(`/api/v1/scripts/${id}/approve`, { method: 'POST' });
+  }
+
+  rejectScript(id: string): Promise<ScriptDto> {
+    return this.request<ScriptDto>(`/api/v1/scripts/${id}/reject`, { method: 'POST' });
+  }
+
+  generateScriptMetadata(id: string): Promise<PlatformMetadataDto> {
+    return this.request<PlatformMetadataDto>(`/api/v1/scripts/${id}/metadata`, {
+      method: 'POST',
+    });
+  }
+
+  listPromptTemplates(): Promise<PromptTemplateDto[]> {
+    return this.request<PromptTemplateDto[]>('/api/v1/prompt-templates');
+  }
+
+  createPromptTemplate(body: PromptTemplateRequest): Promise<PromptTemplateDto> {
+    return this.request<PromptTemplateDto>('/api/v1/prompt-templates', { method: 'POST', body });
+  }
+
+  getJob(id: string): Promise<JobDto> {
+    return this.request<JobDto>(`/api/v1/jobs/${id}`);
+  }
+
+  listJobs(params: { status?: string; type?: string; page?: number; size?: number } = {}): Promise<JobPageDto> {
+    const query = new URLSearchParams();
+    if (params.status) query.set('status', params.status);
+    if (params.type) query.set('type', params.type);
+    if (params.page !== undefined) query.set('page', String(params.page));
+    if (params.size !== undefined) query.set('size', String(params.size));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return this.request<JobPageDto>(`/api/v1/jobs${suffix}`);
   }
 
   /** Explicit failure for operations that have not been migrated to the HTTP transport yet. */

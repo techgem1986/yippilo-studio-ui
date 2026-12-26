@@ -9,6 +9,7 @@ const httpClientMock = vi.hoisted(() => ({
   listProviders: vi.fn(),
   registerProvider: vi.fn(),
   updateProvider: vi.fn(),
+  deleteProvider: vi.fn(),
   discoverModels: vi.fn(),
   probeProviderHealth: vi.fn(),
   listCredentials: vi.fn(),
@@ -18,6 +19,7 @@ const httpClientMock = vi.hoisted(() => ({
   setCredentialBudget: vi.fn(),
   listModels: vi.fn(),
   toggleModel: vi.fn(),
+  setModelCapabilities: vi.fn(),
   listTaskMappings: vi.fn(),
   setTaskMapping: vi.fn(),
   usageSummary: vi.fn(),
@@ -201,6 +203,8 @@ describe('HttpProvidersScreen', () => {
     httpClientMock.validateCredential.mockResolvedValue({
       ...credential,
       validationStatus: 'VALID',
+      validationDetail:
+        'ElevenLabs models endpoint reachable (key accepted; /user returned HTTP 401 — grant the user_read scope for profile/balance data).',
     });
     httpClientMock.setCredentialBudget.mockResolvedValue({ ...credential, monthlyBudgetUsd: 25 });
     render(<HttpProvidersScreen workspaceId="ws-a" />);
@@ -223,7 +227,11 @@ describe('HttpProvidersScreen', () => {
 
     await user.click(screen.getByRole('button', { name: 'Validate Primary key' }));
     await waitFor(() => expect(httpClientMock.validateCredential).toHaveBeenCalledWith('cred-1'));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('VALID'));
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /VALID — ElevenLabs models endpoint reachable \(key accepted; \/user returned HTTP 401/,
+      ),
+    );
 
     const budgetInput = screen.getByLabelText('Monthly budget for Primary key');
     await user.clear(budgetInput);
@@ -273,6 +281,79 @@ describe('HttpProvidersScreen', () => {
         timeoutSeconds: 60,
         maxRetries: 1,
       }),
+    );
+  });
+
+  it('edits a provider base URL (e.g. Cloudflare account id) through the API', async () => {
+    const user = userEvent.setup();
+    httpClientMock.updateProvider.mockResolvedValue({
+      ...provider,
+      baseUrl: 'https://api.cloudflare.com/client/v4/accounts/acc-123/ai',
+    });
+    render(<HttpProvidersScreen workspaceId="ws-a" />);
+    await screen.findAllByText('Custom OpenAI-compatible');
+
+    await user.click(
+      screen.getByRole('button', { name: 'Edit provider URL for Custom OpenAI-compatible' }),
+    );
+    const input = screen.getByLabelText('Base URL for Custom OpenAI-compatible');
+    await user.clear(input);
+    await user.type(input, 'https://api.cloudflare.com/client/v4/accounts/acc-123/ai');
+    await user.click(screen.getByRole('button', { name: 'Save URL' }));
+
+    await waitFor(() =>
+      expect(httpClientMock.updateProvider).toHaveBeenCalledWith('prov-1', {
+        baseUrl: 'https://api.cloudflare.com/client/v4/accounts/acc-123/ai',
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Updated Base URL for Custom OpenAI-compatible.',
+      ),
+    );
+  });
+
+  it('tags a model with an additional capability through the API', async () => {
+    const user = userEvent.setup();
+    httpClientMock.setModelCapabilities.mockResolvedValue({
+      ...textModel,
+      capabilities: ['TEXT', 'VIDEO'],
+      capabilitiesSource: 'CONFIGURED',
+    });
+    render(<HttpProvidersScreen workspaceId="ws-a" />);
+    await screen.findAllByText('Custom OpenAI-compatible');
+
+    await user.click(
+      screen.getByRole('button', { name: 'Add VIDEO capability for GPT-4o mini' }),
+    );
+    await waitFor(() =>
+      expect(httpClientMock.setModelCapabilities).toHaveBeenCalledWith('model-text', ['TEXT', 'VIDEO']),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'GPT-4o mini capabilities: TEXT, VIDEO (CONFIGURED).',
+      ),
+    );
+  });
+
+  it('requires explicit confirmation before deleting a provider', async () => {
+    const user = userEvent.setup();
+    httpClientMock.deleteProvider.mockResolvedValue(undefined);
+    render(<HttpProvidersScreen workspaceId="ws-a" />);
+    await screen.findAllByText('Custom OpenAI-compatible');
+
+    await user.click(
+      screen.getByRole('button', { name: 'Delete provider Custom OpenAI-compatible' }),
+    );
+    expect(httpClientMock.deleteProvider).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole('button', { name: 'Confirm delete provider Custom OpenAI-compatible' }),
+    );
+    await waitFor(() => expect(httpClientMock.deleteProvider).toHaveBeenCalledWith('prov-1'));
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Removed provider Custom OpenAI-compatible',
+      ),
     );
   });
 

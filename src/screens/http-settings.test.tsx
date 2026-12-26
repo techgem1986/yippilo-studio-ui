@@ -1,10 +1,13 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserDto, WorkspaceDto } from '@/api/contracts';
-import api from '@/api/client';
+import { AppShell } from '@/components/layout/app-shell';
 import { AppProvider } from '@/store/app-store';
-import { HttpModeScreen } from './http-mode';
+import { HttpPlaceholderScreen } from './http-placeholder';
+import { HttpSettingsScreen } from './http-settings';
+import { HttpWorkspaceProvider } from './http-workspace-provider';
 
 const httpClientMock = vi.hoisted(() => ({
   session: vi.fn(),
@@ -21,8 +24,8 @@ const httpClientMock = vi.hoisted(() => ({
 }));
 
 vi.mock('@/api/transport', () => ({
-  apiMode: 'mock',
-  isHttpMode: false,
+  apiMode: 'http',
+  isHttpMode: true,
   httpClient: httpClientMock,
 }));
 
@@ -70,10 +73,23 @@ const adminUser: UserDto = {
   createdAt: '2026-12-25T09:00:00Z',
 };
 
-function renderScreen() {
+function renderShell(initialPath = '/settings') {
   return render(
     <AppProvider>
-      <HttpModeScreen />
+      <MemoryRouter initialEntries={[initialPath]}>
+        <HttpWorkspaceProvider>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="/settings" element={<HttpSettingsScreen />} />
+              <Route path="/series" element={<div>Series route</div>} />
+              <Route
+                path="/videos"
+                element={<HttpPlaceholderScreen title="Video library" phase="Phase 6" />}
+              />
+            </Route>
+          </Routes>
+        </HttpWorkspaceProvider>
+      </MemoryRouter>
     </AppProvider>,
   );
 }
@@ -81,8 +97,6 @@ function renderScreen() {
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  vi.spyOn(api, 'tick').mockReturnValue(false);
-
   httpClientMock.session.mockResolvedValue({
     authenticated: true,
     user: adminUser,
@@ -135,11 +149,10 @@ beforeEach(() => {
   }));
 });
 
-describe('HttpModeScreen', () => {
-  it('loads the session, workspace selector, members and projects', async () => {
-    renderScreen();
+describe('HTTP-mode shell and settings', () => {
+  it('renders the shared shell with backend session, workspace selector, members and projects', async () => {
+    renderShell();
 
-    expect(await screen.findByText(/yippilo-studio-service v0\.1\.0/)).toBeInTheDocument();
     const select = await screen.findByRole('combobox', { name: 'Workspace' });
     await waitFor(() => expect(select).toHaveValue(workspaceA.id));
     expect(screen.getByRole('option', { name: /Local Workspace/ })).toBeInTheDocument();
@@ -147,11 +160,20 @@ describe('HttpModeScreen', () => {
     expect(await screen.findByText('Core')).toBeInTheDocument();
     expect(screen.getAllByText('Local Administrator').length).toBeGreaterThan(0);
     expect(screen.getAllByText('ADMIN').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Backend session').length).toBeGreaterThan(0);
+    expect(screen.getByText(/yippilo-studio-service v0\.1\.0/)).toBeInTheDocument();
+    expect(screen.getByText(/Local Workspace · UTC · backend API/)).toBeInTheDocument();
+    expect(screen.queryByText(/mock API/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Mock secrets masked')).not.toBeInTheDocument();
+    // Prototype shell navigation is present in HTTP mode.
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Series' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });
 
   it('saves workspace settings and shows the backend confirmation', async () => {
     const user = userEvent.setup();
-    renderScreen();
+    renderShell();
 
     const nameInput = await screen.findByLabelText('Workspace name');
     await waitFor(() => expect(nameInput).toHaveValue('Local Workspace'));
@@ -177,9 +199,9 @@ describe('HttpModeScreen', () => {
     expect(screen.getByRole('option', { name: /Renamed Workspace/ })).toBeInTheDocument();
   });
 
-  it('switches workspace via the selector and remembers the selection', async () => {
+  it('switches workspace via the shared selector and remembers the selection', async () => {
     const user = userEvent.setup();
-    renderScreen();
+    renderShell();
 
     const select = await screen.findByRole('combobox', { name: 'Workspace' });
     await waitFor(() => expect(select).toHaveValue(workspaceA.id));
@@ -196,7 +218,7 @@ describe('HttpModeScreen', () => {
 
   it('creates a workspace and selects it', async () => {
     const user = userEvent.setup();
-    renderScreen();
+    renderShell();
 
     await screen.findByRole('combobox', { name: 'Workspace' });
     await user.type(screen.getByLabelText(/New workspace name/), 'Studio Team');
@@ -214,10 +236,9 @@ describe('HttpModeScreen', () => {
 
   it('saves profile fields and preferences, preserving unknown keys', async () => {
     const user = userEvent.setup();
-    renderScreen();
+    renderShell();
 
     await screen.findByRole('combobox', { name: 'Workspace' });
-    await user.click(screen.getByRole('button', { name: 'Profile & preferences' }));
 
     const displayName = await screen.findByLabelText('Display name');
     await waitFor(() => expect(displayName).toHaveValue('Local Administrator'));
@@ -243,12 +264,32 @@ describe('HttpModeScreen', () => {
   it('surfaces backend failures as an alert', async () => {
     httpClientMock.updateWorkspace.mockRejectedValueOnce(new Error('Workspace name already exists'));
     const user = userEvent.setup();
-    renderScreen();
+    renderShell();
 
     const nameInput = await screen.findByLabelText('Workspace name');
     await waitFor(() => expect(nameInput).toHaveValue('Local Workspace'));
     await user.click(screen.getByRole('button', { name: /Save workspace/ }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Workspace name already exists');
+  });
+
+  it('renders unmigrated routes as explicit placeholders inside the shared shell', async () => {
+    renderShell('/videos');
+
+    expect(
+      await screen.findByText('Video library is not available in HTTP mode yet'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Series' })).toBeInTheDocument();
+    expect(screen.queryByText('Welcome back')).not.toBeInTheDocument();
+  });
+
+  it('navigates between HTTP pages through the shared prototype sidebar', async () => {
+    const user = userEvent.setup();
+    renderShell('/settings');
+
+    await screen.findByRole('combobox', { name: 'Workspace' });
+    await user.click(screen.getByRole('link', { name: 'Series' }));
+
+    expect(await screen.findByText('Series route')).toBeInTheDocument();
   });
 });

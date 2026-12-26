@@ -25,12 +25,14 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel(/Password/).fill(password);
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByText('Yippilo Studio — HTTP mode')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Workspace' })).toBeVisible();
 }
 
 async function isSignedIn(page: Page) {
-  await expect(page.getByText('Yippilo Studio — HTTP mode')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible({ timeout: 15_000 });
 }
 
 test.describe('@phase-2 @http-phase2 HTTP identity and workspace flows', () => {
@@ -94,7 +96,6 @@ test.describe('@phase-2 @http-phase2 HTTP identity and workspace flows', () => {
   test('profile and preferences update persists across reload', async ({ page }) => {
     await signIn(page, adminEmail, adminPassword);
 
-    await page.getByRole('button', { name: 'Profile & preferences' }).click();
     const newDisplayName = `E2E Admin ${Date.now()}`;
     const displayName = page.getByLabel('Display name', { exact: true });
     await expect(displayName).not.toHaveValue('');
@@ -108,7 +109,6 @@ test.describe('@phase-2 @http-phase2 HTTP identity and workspace flows', () => {
     await page.reload();
     await isSignedIn(page);
     await expect(page.getByText(newDisplayName).first()).toBeVisible();
-    await page.getByRole('button', { name: 'Profile & preferences' }).click();
     await expect(page.getByLabel('Display name', { exact: true })).toHaveValue(newDisplayName);
     await expect(page.getByLabel(/Locale preference/)).toHaveValue('en-GB');
     await expect(page.getByLabel(/Timezone preference/)).toHaveValue('Europe/London');
@@ -121,7 +121,7 @@ test.describe('@phase-2 @http-phase2 HTTP identity and workspace flows', () => {
     await signIn(page, adminEmail, adminPassword);
     await page.context().clearCookies({ name: 'YIPPILO_SESSION' });
 
-    await page.getByRole('button', { name: /Refresh/ }).click();
+    await page.getByRole('link', { name: 'Series', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible();
     await expect(page.getByRole('status')).toHaveText(
@@ -131,7 +131,7 @@ test.describe('@phase-2 @http-phase2 HTTP identity and workspace flows', () => {
     await page.getByLabel('Email', { exact: true }).fill(adminEmail);
     await page.getByLabel(/Password/).fill(adminPassword);
     await page.getByRole('button', { name: /sign in/i }).click();
-    await expect(page.getByText('Yippilo Studio — HTTP mode')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible({ timeout: 15_000 });
   });
 
   test('second user is denied access to another workspace and only sees their own', async ({

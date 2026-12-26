@@ -175,6 +175,7 @@ export interface CredentialDto {
   maskedSecret: string;
   encryptionKeyVersion: string;
   validationStatus: 'VALID' | 'INVALID' | 'UNVALIDATED';
+  validationDetail?: string | null;
   lastValidatedAt?: string | null;
   enabled: boolean;
   monthlyBudgetUsd: number;
@@ -242,4 +243,211 @@ export interface UsageSummaryDto {
   estimatedCostUsd: number;
   actualCostUsd?: number | null;
   byProvider: Array<Record<string, unknown>>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 4 — content studio (SRS §7.3, OpenAPI Content/Job schemas)     */
+/* ------------------------------------------------------------------ */
+
+export type ApprovalModeDto =
+  | 'FULLY_CONTROLLED'
+  | 'AI_WITH_REVIEW'
+  | 'REVIEW_BEFORE_PUBLISH'
+  | 'FULLY_AUTOMATED';
+
+export type AspectRatioDto = '9:16' | '16:9' | '1:1';
+
+export interface NicheDto {
+  id: string;
+  name: string;
+  description?: string | null;
+}
+
+export interface NicheRequest {
+  name: string;
+  description?: string;
+}
+
+export interface SeriesScheduleDto {
+  frequency: 'DAILY' | 'WEEKLY';
+  daysOfWeek: number[];
+  timeOfDay: string;
+}
+
+export interface SeriesBudgetDto {
+  dailyLimit: number;
+  monthlyLimit: number;
+  currency: string;
+}
+
+export interface SeriesDto {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  name: string;
+  nicheId?: string | null;
+  nicheName?: string | null;
+  language: string;
+  tone: string;
+  audience: string;
+  targetDurationSeconds: number;
+  aspectRatio: AspectRatioDto;
+  visualStyle: string;
+  narrationVoice: string;
+  automationEnabled: boolean;
+  approvalMode: ApprovalModeDto;
+  schedule: SeriesScheduleDto;
+  budget: SeriesBudgetDto;
+  createdAt: string;
+}
+
+export interface CreateSeriesRequest {
+  projectId: string;
+  name: string;
+  nicheName: string;
+  language: string;
+  tone: string;
+  audience: string;
+  targetDurationSeconds: number;
+  aspectRatio: AspectRatioDto;
+  visualStyle: string;
+  narrationVoice?: string;
+  approvalMode: ApprovalModeDto;
+  schedule?: SeriesScheduleDto;
+  budget?: SeriesBudgetDto;
+}
+
+export interface UpdateSeriesRequest {
+  name?: string;
+  language?: string;
+  tone?: string;
+  audience?: string;
+  targetDurationSeconds?: number;
+  aspectRatio?: AspectRatioDto;
+  visualStyle?: string;
+  narrationVoice?: string;
+  automationEnabled?: boolean;
+  approvalMode?: ApprovalModeDto;
+  schedule?: SeriesScheduleDto;
+  budget?: SeriesBudgetDto;
+}
+
+export interface TopicDto {
+  id: string;
+  seriesId: string;
+  workspaceId: string;
+  title: string;
+  angle: string;
+  score: number;
+  status: 'IDEA' | 'SELECTED' | 'USED';
+  createdAt: string;
+}
+
+export interface GenerateTopicsRequest {
+  seriesId: string;
+  count?: number;
+  idempotencyKey?: string;
+}
+
+export interface SceneBreakdownDto {
+  id: string;
+  index: number;
+  narration: string;
+  visualPrompt: string;
+  durationSeconds: number;
+}
+
+export interface ScriptVersionDto {
+  id: string;
+  version: number;
+  note: string;
+  wordCount: number;
+  estimatedDurationSeconds: number;
+  body: string;
+  createdAt: string;
+}
+
+export interface ScriptDto {
+  id: string;
+  workspaceId: string;
+  seriesId: string;
+  topicId: string;
+  title: string;
+  body: string;
+  version: number;
+  status: 'DRAFT' | 'APPROVED' | 'REJECTED';
+  wordCount: number;
+  estimatedDurationSeconds: number;
+  scenes: SceneBreakdownDto[];
+  versions: ScriptVersionDto[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GenerateScriptRequest {
+  topicId: string;
+  idempotencyKey?: string;
+}
+
+export interface UpdateScriptRequest {
+  body: string;
+}
+
+export interface SaveVersionRequest {
+  note: string;
+}
+
+export interface HookResponse {
+  hook: string;
+}
+
+export interface PlatformMetadataDto {
+  scriptId: string;
+  youtube: Record<string, unknown>;
+  facebook: Record<string, unknown>;
+  instagram: Record<string, unknown>;
+}
+
+export interface PromptTemplateVersionDto {
+  id: string;
+  version: number;
+  content: string;
+  createdBy?: string | null;
+  createdAt: string;
+}
+
+export interface PromptTemplateDto {
+  id: string;
+  templateKey: string;
+  kind: 'TOPIC' | 'SCRIPT' | 'REWRITE' | 'HOOK' | 'METADATA';
+  activeVersion: number;
+  content: string;
+  versions: PromptTemplateVersionDto[];
+}
+
+export interface PromptTemplateRequest {
+  templateKey: string;
+  kind: string;
+  content: string;
+}
+
+export interface JobDto {
+  id: string;
+  jobType: string;
+  status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED';
+  progress: number;
+  entityId?: string | null;
+  message?: string | null;
+  queue: string;
+  error?: string | null;
+  attempts: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface JobPageDto {
+  items: JobDto[];
+  page: number;
+  size: number;
+  totalElements: number;
 }
