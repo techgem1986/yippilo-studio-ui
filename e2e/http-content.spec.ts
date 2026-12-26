@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { configureStubModelRoute } from './support/stub-provider-setup';
 
 /**
  * Phase 4 / T033 HTTP-mode content studio flows against a running local stack:
@@ -30,129 +31,6 @@ async function signIn(page: Page, email: string, password: string) {
   await expect(page.getByRole('link', { name: 'Series', exact: true })).toBeVisible({ timeout: 15_000 });
 }
 
-async function configureStubModelRoute(page: Page): Promise<{
-  ok: boolean;
-  detail?: unknown;
-  providerId?: string;
-  credentialId?: string;
-  credentialName?: string;
-}> {
-  return page.evaluate(async (stubUrl) => {
-    type ApiResult = { status: number; body: unknown };
-    const workspaceId = window.localStorage.getItem('yippilo-studio-ui.activeWorkspaceId');
-    const call = async (path: string, method: string, body?: unknown): Promise<ApiResult> => {
-      await fetch('/api/v1/auth/session', { credentials: 'include' });
-      const xsrf = document.cookie
-        .split('; ')
-        .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-        ?.split('=')[1];
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'X-XSRF-TOKEN': decodeURIComponent(xsrf ?? ''),
-      };
-      if (workspaceId) headers['X-Workspace-Id'] = workspaceId;
-      const response = await fetch(path, {
-        method,
-        credentials: 'include',
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-      const text = await response.text();
-      let parsed: unknown = null;
-      try {
-        parsed = text ? JSON.parse(text) : null;
-      } catch {
-        parsed = null;
-      }
-      return { status: response.status, body: parsed };
-    };
-    const asRecord = (value: unknown): Record<string, unknown> =>
-      value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-    const waitForJob = async (jobId: string): Promise<ApiResult> => {
-      for (let attempt = 0; attempt < 60; attempt += 1) {
-        const job = await call(`/api/v1/jobs/${jobId}`, 'GET');
-        const status = String(asRecord(job.body).status ?? '');
-        if (status === 'SUCCEEDED' || status === 'FAILED') return job;
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-      return { status: 408, body: { error: 'job did not finish in time' } };
-    };
-
-    const providersResult = await call('/api/v1/providers', 'GET');
-    const providers = Array.isArray(providersResult.body)
-      ? (providersResult.body as Array<Record<string, unknown>>)
-      : [];
-    let existing = providers.find((provider) => provider.providerCode === 'openai_compatible');
-    if (!existing) {
-      // The provider catalog is shared by every workspace; another workspace may have registered
-      // the custom endpoint already (a custom provider holds one global base URL), in which case
-      // registering a second one is rejected and the existing catalog entry is reused.
-      const created = await call('/api/v1/providers', 'POST', {
-        providerCode: 'openai_compatible',
-        providerName: 'Stub OpenAI-compatible',
-        vendor: 'E2E',
-        baseUrl: stubUrl,
-        capabilities: ['TEXT', 'IMAGE'],
-      });
-      if (created.status >= 400 && created.status !== 409) return { ok: false, detail: created };
-      const refreshed = await call('/api/v1/providers', 'GET');
-      const list = Array.isArray(refreshed.body)
-        ? (refreshed.body as Array<Record<string, unknown>>)
-        : [];
-      existing = list.find((provider) => provider.providerCode === 'openai_compatible');
-      if (!existing) return { ok: false, detail: created };
-    }
-    const providerId = String(existing.id ?? '');
-    const updated = await call(`/api/v1/providers/${providerId}`, 'PATCH', {
-      baseUrl: stubUrl,
-      enabled: true,
-    });
-    if (updated.status >= 400) return { ok: false, detail: updated };
-    const stamp = Date.now();
-    const credentialName = `e2e-content-${stamp}`;
-    const credential = await call('/api/v1/providers/credentials', 'POST', {
-      providerId,
-      credentialName,
-      billingMode: 'BYOK',
-      apiKey: `sk-stub-content-${stamp}`,
-    });
-    if (credential.status >= 400) return { ok: false, detail: credential };
-    const credentialId = String(asRecord(credential.body).id ?? '');
-    const validation = await call(
-      `/api/v1/providers/credentials/${credentialId}/validate`,
-      'POST',
-    );
-    if (validation.status >= 400) return { ok: false, detail: validation };
-    const discovery = await call(`/api/v1/providers/${providerId}/models/discover`, 'POST');
-    if (discovery.status >= 400) return { ok: false, detail: discovery };
-    const discoveryBody = asRecord(discovery.body);
-    const models = Array.isArray(discoveryBody.models)
-      ? (discoveryBody.models as Array<Record<string, unknown>>)
-      : [];
-    const model =
-      models.find((item) => item.externalModelId === 'gpt-4o-mini') ??
-      models.find((item) => item.modelType === 'TEXT') ??
-      models[0];
-    if (!model) return { ok: false, detail: discovery };
-    for (const task of ['TOPIC_IDEATION', 'SCRIPT_GENERATION']) {
-      const routed = await call('/api/v1/models/task-mapping', 'PUT', {
-        task,
-        modelId: model.id,
-        fallbackModelId: null,
-        timeoutSeconds: 30,
-        maxRetries: 0,
-      });
-      if (routed.status >= 400) return { ok: false, detail: routed };
-    }
-    return {
-      ok: true,
-      providerId,
-      credentialName,
-      credentialId,
-    };
-  }, stubProviderUrl ?? '');
-}
-
 test.describe('@phase-4 @http-phase4 HTTP content studio flows', () => {
   test.skip(
     !baseUrl || !adminPassword,
@@ -174,7 +52,7 @@ test.describe('@phase-4 @http-phase4 HTTP content studio flows', () => {
     );
     await signIn(page, adminEmail, adminPassword);
     await expect(page.getByLabel('Workspace', { exact: true })).not.toHaveValue('');
-    const setup = await configureStubModelRoute(page);
+    const setup = await configureStubModelRoute(page, stubProviderUrl ?? '');
     expect(setup.ok, JSON.stringify(setup.detail)).toBe(true);
 
     const stamp = Date.now();

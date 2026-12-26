@@ -556,3 +556,139 @@ export interface GenerateAudioRequest {
 export interface RegenerateMediaRequest {
   idempotencyKey?: string;
 }
+
+/* ------------------------------------------------------------------ */
+/* Phase 6 — video projects, scene manifest and renders (OpenAPI Videos)*/
+/* ------------------------------------------------------------------ */
+
+export type MotionEffectDto = 'NONE' | 'SLOW_ZOOM_IN' | 'SLOW_ZOOM_OUT' | 'PAN_LEFT' | 'PAN_RIGHT';
+export type TransitionKindDto = 'CUT' | 'FADE' | 'WIPE';
+export type SubtitleStyleDto = 'CAPTION_BLOCK' | 'WORD_BY_WORD';
+export type VideoProductionStatusDto =
+  | 'DRAFT'
+  | 'GENERATING'
+  | 'RENDER_QUEUED'
+  | 'RENDERING'
+  | 'READY'
+  | 'FAILED';
+export type VisualTypeDto = 'IMAGE' | 'VIDEO';
+export type RenderStatusDto = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+export type RenderQualityDto = 'DRAFT' | 'STANDARD' | 'HIGH';
+
+export interface VideoSceneDto {
+  id: string;
+  sceneNumber: number;
+  durationSeconds: number;
+  visualType: VisualTypeDto;
+  assetId?: string | null;
+  motionEffect: MotionEffectDto;
+  transition: TransitionKindDto;
+  narration: string;
+  subtitle: string;
+}
+
+export interface RenderRecordDto {
+  id: string;
+  version: number;
+  status: RenderStatusDto;
+  manifestRevision: number;
+  quality: RenderQualityDto;
+  aspectRatio: AspectRatioDto;
+  resolution: '720p' | '1080p';
+  fps: number;
+  renderer: string;
+  durationSeconds?: number | null;
+  sizeBytes?: number | null;
+  sizeMb?: number | null;
+  format: string;
+  jobId?: string | null;
+  retriedFromRenderId?: string | null;
+  outputAvailable: boolean;
+  thumbnailAvailable: boolean;
+  failedReason?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  createdAt: string;
+}
+
+export interface VideoProjectDto {
+  id: string;
+  workspaceId: string;
+  seriesId?: string | null;
+  scriptId?: string | null;
+  title: string;
+  productionStatus: VideoProductionStatusDto;
+  aspectRatio: AspectRatioDto;
+  resolution: '720p' | '1080p';
+  fps: number;
+  manifestRevision: number;
+  scenes: VideoSceneDto[];
+  renders: RenderRecordDto[];
+  musicTrackId?: string | null;
+  narrationTrackId?: string | null;
+  subtitleStyle: SubtitleStyleDto;
+  brandWatermark: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateVideoRequest {
+  scriptId: string;
+  title?: string;
+}
+
+export interface UpdateVideoRequest {
+  title?: string;
+  aspectRatio?: AspectRatioDto;
+  resolution?: '720p' | '1080p';
+  fps?: 24 | 30;
+  subtitleStyle?: SubtitleStyleDto;
+  brandWatermark?: boolean;
+  musicTrackId?: string;
+  clearMusicTrack?: boolean;
+  narrationTrackId?: string;
+  clearNarrationTrack?: boolean;
+}
+
+export interface ManifestSceneRequest {
+  id: string;
+  durationSeconds?: number;
+  visualType?: VisualTypeDto;
+  assetId?: string;
+  motionEffect?: MotionEffectDto;
+  transition?: TransitionKindDto;
+  narration?: string;
+  subtitle?: string;
+}
+
+export interface SceneManifestRequest {
+  revision: number;
+  aspectRatio?: AspectRatioDto;
+  resolution?: '720p' | '1080p';
+  fps?: 24 | 30;
+  scenes: ManifestSceneRequest[];
+}
+
+export interface AddSceneRequest {
+  assetId: string;
+  durationSeconds?: number;
+  subtitle?: string;
+}
+
+export interface UpdateSceneRequest {
+  durationSeconds?: number;
+  assetId?: string;
+  motionEffect?: MotionEffectDto;
+  transition?: TransitionKindDto;
+  narration?: string;
+  subtitle?: string;
+}
+
+export interface ReorderScenesRequest {
+  sceneIds: string[];
+}
+
+export interface RenderVideoRequest {
+  quality?: RenderQualityDto;
+  idempotencyKey?: string;
+}

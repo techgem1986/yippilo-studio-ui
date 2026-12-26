@@ -17,6 +17,12 @@ const HttpProvidersScreen = lazy(() =>
 const HttpMediaScreen = lazy(() =>
   import('./http-media').then((module) => ({ default: module.HttpMediaScreen })),
 );
+const HttpVideosScreen = lazy(() =>
+  import('./http-videos').then((module) => ({ default: module.HttpVideosScreen })),
+);
+const HttpEditorScreen = lazy(() =>
+  import('./http-editor').then((module) => ({ default: module.HttpEditorScreen })),
+);
 
 function SeriesRoute() {
   const { activeWorkspaceId, isAdmin } = useHttpWorkspace();
@@ -60,6 +66,22 @@ function MediaRoute() {
   );
 }
 
+function VideosRoute() {
+  const { activeWorkspaceId, isAdmin } = useHttpWorkspace();
+  return (
+    <HttpVideosScreen
+      key={activeWorkspaceId ?? 'no-workspace'}
+      workspaceId={activeWorkspaceId}
+      isAdmin={isAdmin}
+    />
+  );
+}
+
+function EditorRoute() {
+  const { activeWorkspaceId } = useHttpWorkspace();
+  return <HttpEditorScreen key={activeWorkspaceId ?? 'no-workspace'} />;
+}
+
 /**
  * HTTP-mode route table. It mirrors the prototype navigation and renders inside the same AppShell
  * (sidebar, topbar, command palette) so both transports share one layout. Migrated screens are
@@ -82,26 +104,8 @@ export function HttpRoutes() {
         <Route path="/series" element={<SeriesRoute />} />
         <Route path="/scripts" element={<ScriptsRoute />} />
         <Route path="/media" element={<MediaRoute />} />
-        <Route
-          path="/videos"
-          element={
-            <HttpPlaceholderScreen
-              title="Video library"
-              phase="Phase 6"
-              description="Video projects, render history and downloads arrive with the video project/rendering phase."
-            />
-          }
-        />
-        <Route
-          path="/editor"
-          element={
-            <HttpPlaceholderScreen
-              title="Video Editor"
-              phase="Phase 6"
-              description="Timeline editing, preview and FFmpeg rendering arrive with the video project/rendering phase."
-            />
-          }
-        />
+        <Route path="/videos" element={<VideosRoute />} />
+        <Route path="/editor" element={<EditorRoute />} />
         <Route
           path="/platforms"
           element={

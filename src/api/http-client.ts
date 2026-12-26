@@ -32,7 +32,10 @@ import type {
   ProviderModelDto,
   RegenerateMediaRequest,
   RegisterProviderRequest,
+  RenderVideoRequest,
+  ReorderScenesRequest,
   SaveVersionRequest,
+  SceneManifestRequest,
   ScriptDto,
   ScriptVersionDto,
   SeriesDto,
@@ -43,14 +46,19 @@ import type {
   TopicDto,
   UpdateProfileRequest,
   UpdateProviderRequest,
+  UpdateSceneRequest,
   UpdateScriptRequest,
   UpdateSeriesRequest,
+  UpdateVideoRequest,
   UpdateWorkspaceRequest,
   UploadMediaInput,
   UsageSummaryDto,
   UserDto,
+  VideoProjectDto,
   WorkspaceDto,
   WorkspaceMemberDto,
+  AddSceneRequest,
+  CreateVideoRequest,
 } from './contracts';
 
 /** Error surfaced when an HTTP-mode caller invokes an operation that is not migrated yet. */
@@ -453,6 +461,79 @@ export class YippiloHttpClient {
   /** Same-origin URL that answers with a 302 to a short-lived signed object URL. */
   mediaDownloadUrl(id: string): string {
     return `${this.baseUrl}/api/v1/media/${id}/download`;
+  }
+
+  /* ---------------- Phase 6: video projects ---------------- */
+
+  listVideos(): Promise<VideoProjectDto[]> {
+    return this.request<VideoProjectDto[]>('/api/v1/videos');
+  }
+
+  getVideo(id: string): Promise<VideoProjectDto> {
+    return this.request<VideoProjectDto>(`/api/v1/videos/${id}`);
+  }
+
+  createVideo(body: CreateVideoRequest): Promise<VideoProjectDto> {
+    return this.request<VideoProjectDto>('/api/v1/videos', { method: 'POST', body });
+  }
+
+  updateVideo(id: string, patch: UpdateVideoRequest): Promise<VideoProjectDto> {
+    return this.request<VideoProjectDto>(`/api/v1/videos/${id}`, { method: 'PUT', body: patch });
+  }
+
+  deleteVideo(id: string): Promise<void> {
+    return this.request<void>(`/api/v1/videos/${id}`, { method: 'DELETE' });
+  }
+
+  updateVideoManifest(id: string, body: SceneManifestRequest): Promise<VideoProjectDto> {
+    return this.request<VideoProjectDto>(`/api/v1/videos/${id}/manifest`, { method: 'PUT', body });
+  }
+
+  addVideoScene(id: string, body: AddSceneRequest): Promise<VideoProjectDto> {
+    return this.request<VideoProjectDto>(`/api/v1/videos/${id}/scenes`, { method: 'POST', body });
+  }
+
+  reorderVideoScenes(id: string, body: ReorderScenesRequest): Promise<VideoProjectDto> {
+    return this.request<VideoProjectDto>(`/api/v1/videos/${id}/scenes/reorder`, {
+      method: 'POST',
+      body,
+    });
+  }
+
+  updateVideoScene(id: string, sceneId: string, patch: UpdateSceneRequest): Promise<VideoProjectDto> {
+    return this.request<VideoProjectDto>(`/api/v1/videos/${id}/scenes/${sceneId}`, {
+      method: 'PATCH',
+      body: patch,
+    });
+  }
+
+  deleteVideoScene(id: string, sceneId: string): Promise<VideoProjectDto> {
+    return this.request<VideoProjectDto>(`/api/v1/videos/${id}/scenes/${sceneId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  renderVideo(id: string, body: RenderVideoRequest = {}): Promise<JobDto> {
+    return this.request<JobDto>(`/api/v1/videos/${id}/render`, { method: 'POST', body });
+  }
+
+  retryVideoRender(id: string, renderId: string): Promise<JobDto> {
+    return this.request<JobDto>(`/api/v1/videos/${id}/renders/${renderId}/retry`, {
+      method: 'POST',
+    });
+  }
+
+  /** Same-origin stream URL for the latest successful render (cookie-authenticated). */
+  videoPreviewUrl(id: string): string {
+    return `${this.baseUrl}/api/v1/videos/${id}/preview`;
+  }
+
+  videoDownloadUrl(id: string): string {
+    return `${this.baseUrl}/api/v1/videos/${id}/download`;
+  }
+
+  videoThumbnailUrl(id: string): string {
+    return `${this.baseUrl}/api/v1/videos/${id}/thumbnail`;
   }
 
   /** Explicit failure for operations that have not been migrated to the HTTP transport yet. */
