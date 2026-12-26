@@ -6,12 +6,18 @@ import type {
   CreateSeriesRequest,
   CreateWorkspaceRequest,
   CredentialDto,
+  GenerateAudioRequest,
+  GenerateImageRequest,
   GenerateScriptRequest,
   GenerateTopicsRequest,
+  GenerateVideoClipRequest,
   HookResponse,
   JobDto,
   JobPageDto,
   LoginRequest,
+  MediaAssetDto,
+  MediaAssetPageDto,
+  MediaVersionDto,
   ModelDiscoveryDto,
   NicheDto,
   NicheRequest,
@@ -24,6 +30,7 @@ import type {
   ProviderDto,
   ProviderHealthDto,
   ProviderModelDto,
+  RegenerateMediaRequest,
   RegisterProviderRequest,
   SaveVersionRequest,
   ScriptDto,
@@ -39,6 +46,7 @@ import type {
   UpdateScriptRequest,
   UpdateSeriesRequest,
   UpdateWorkspaceRequest,
+  UploadMediaInput,
   UsageSummaryDto,
   UserDto,
   WorkspaceDto,
@@ -75,6 +83,8 @@ export class HttpApiError extends Error {
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  /** Multipart form data; sent as-is so the browser sets the boundary content type. */
+  formData?: FormData;
 };
 
 const CSRF_COOKIE = 'XSRF-TOKEN';
@@ -379,6 +389,72 @@ export class YippiloHttpClient {
     return this.request<JobPageDto>(`/api/v1/jobs${suffix}`);
   }
 
+  /* ---------------- Phase 5: media library ---------------- */
+
+  listMedia(
+    params: {
+      kind?: string;
+      seriesId?: string;
+      scriptId?: string;
+      q?: string;
+      page?: number;
+      size?: number;
+    } = {},
+  ): Promise<MediaAssetPageDto> {
+    const query = new URLSearchParams();
+    if (params.kind) query.set('kind', params.kind);
+    if (params.seriesId) query.set('seriesId', params.seriesId);
+    if (params.scriptId) query.set('scriptId', params.scriptId);
+    if (params.q) query.set('q', params.q);
+    if (params.page !== undefined) query.set('page', String(params.page));
+    if (params.size !== undefined) query.set('size', String(params.size));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return this.request<MediaAssetPageDto>(`/api/v1/media${suffix}`);
+  }
+
+  getMedia(id: string): Promise<MediaAssetDto> {
+    return this.request<MediaAssetDto>(`/api/v1/media/${id}`);
+  }
+
+  uploadMedia(input: UploadMediaInput): Promise<MediaAssetDto> {
+    const form = new FormData();
+    form.append('file', input.file, input.file.name);
+    if (input.label) form.append('label', input.label);
+    if (input.license) form.append('license', input.license);
+    if (input.attribution) form.append('attribution', input.attribution);
+    if (input.kind) form.append('kind', input.kind);
+    return this.request<MediaAssetDto>('/api/v1/media/upload', { method: 'POST', formData: form });
+  }
+
+  deleteMedia(id: string): Promise<void> {
+    return this.request<void>(`/api/v1/media/${id}`, { method: 'DELETE' });
+  }
+
+  listMediaVersions(id: string): Promise<MediaVersionDto[]> {
+    return this.request<MediaVersionDto[]>(`/api/v1/media/${id}/versions`);
+  }
+
+  generateImage(body: GenerateImageRequest): Promise<JobDto> {
+    return this.request<JobDto>('/api/v1/media/images/generate', { method: 'POST', body });
+  }
+
+  generateVideoClip(body: GenerateVideoClipRequest): Promise<JobDto> {
+    return this.request<JobDto>('/api/v1/media/video-clips/generate', { method: 'POST', body });
+  }
+
+  generateAudio(body: GenerateAudioRequest): Promise<JobDto> {
+    return this.request<JobDto>('/api/v1/media/audio/generate', { method: 'POST', body });
+  }
+
+  regenerateMedia(id: string, body: RegenerateMediaRequest = {}): Promise<JobDto> {
+    return this.request<JobDto>(`/api/v1/media/${id}/regenerate`, { method: 'POST', body });
+  }
+
+  /** Same-origin URL that answers with a 302 to a short-lived signed object URL. */
+  mediaDownloadUrl(id: string): string {
+    return `${this.baseUrl}/api/v1/media/${id}/download`;
+  }
+
   /** Explicit failure for operations that have not been migrated to the HTTP transport yet. */
   notMigrated(operation: string): never {
     throw new HttpTransportError(operation);
@@ -392,8 +468,11 @@ export class YippiloHttpClient {
       // The backend verifies membership for this workspace; it never trusts a client field alone.
       headers['X-Workspace-Id'] = workspaceId;
     }
-    let body: string | undefined;
-    if (options.body !== undefined) {
+    let body: BodyInit | undefined;
+    if (options.formData !== undefined) {
+      // Multipart upload: never set Content-Type so the browser adds the boundary.
+      body = options.formData;
+    } else if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(options.body);
     }

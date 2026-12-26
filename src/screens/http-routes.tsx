@@ -14,6 +14,9 @@ const HttpScriptsScreen = lazy(() =>
 const HttpProvidersScreen = lazy(() =>
   import('./http-providers').then((module) => ({ default: module.HttpProvidersScreen })),
 );
+const HttpMediaScreen = lazy(() =>
+  import('./http-media').then((module) => ({ default: module.HttpMediaScreen })),
+);
 
 function SeriesRoute() {
   const { activeWorkspaceId, isAdmin } = useHttpWorkspace();
@@ -46,6 +49,17 @@ function ProvidersRoute() {
   );
 }
 
+function MediaRoute() {
+  const { activeWorkspaceId, isAdmin } = useHttpWorkspace();
+  return (
+    <HttpMediaScreen
+      key={activeWorkspaceId ?? 'no-workspace'}
+      workspaceId={activeWorkspaceId}
+      isAdmin={isAdmin}
+    />
+  );
+}
+
 /**
  * HTTP-mode route table. It mirrors the prototype navigation and renders inside the same AppShell
  * (sidebar, topbar, command palette) so both transports share one layout. Migrated screens are
@@ -67,6 +81,7 @@ export function HttpRoutes() {
         />
         <Route path="/series" element={<SeriesRoute />} />
         <Route path="/scripts" element={<ScriptsRoute />} />
+        <Route path="/media" element={<MediaRoute />} />
         <Route
           path="/videos"
           element={

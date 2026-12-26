@@ -3,6 +3,7 @@ import {
   CalendarDays,
   Clapperboard,
   Film,
+  Images,
   Layers,
   LayoutDashboard,
   PenLine,
@@ -12,6 +13,7 @@ import {
   Share2,
   Workflow,
 } from 'lucide-react';
+import { apiMode } from '@/api/transport';
 import type { PaletteEntry } from './command-palette';
 
 export interface NavItem {
@@ -19,6 +21,8 @@ export interface NavItem {
   label: string;
   icon: typeof Film;
   end?: boolean;
+  /** Route backed by the HTTP API only; hidden in prototype/mock mode. */
+  httpOnly?: boolean;
 }
 
 export const NAV: { group: string; items: NavItem[] }[] = [
@@ -28,6 +32,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { to: '/series', label: 'Series', icon: Layers },
       { to: '/scripts', label: 'Script Studio', icon: PenLine },
+      { to: '/media', label: 'Media library', icon: Images, httpOnly: true },
       { to: '/videos', label: 'Video library', icon: Film },
       { to: '/editor', label: 'Video Editor', icon: Clapperboard },
     ],
@@ -55,6 +60,7 @@ export const TITLES: Record<string, string> = {
   '/': 'Dashboard',
   '/series': 'Content Series Studio',
   '/scripts': 'Script Studio',
+  '/media': 'Media library',
   '/videos': 'Video library',
   '/editor': 'Video Editor',
   '/platforms': 'Social accounts',
@@ -66,4 +72,6 @@ export const TITLES: Record<string, string> = {
   '/settings': 'Settings',
 };
 
-export const PALETTE_ENTRIES: PaletteEntry[] = NAV.flatMap((s) => s.items).map((i) => ({ label: i.label, hint: 'page', to: i.to }));
+export const PALETTE_ENTRIES: PaletteEntry[] = NAV.flatMap((s) => s.items)
+  .filter((item) => apiMode === 'http' || !item.httpOnly)
+  .map((i) => ({ label: i.label, hint: 'page', to: i.to }));

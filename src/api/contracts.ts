@@ -451,3 +451,108 @@ export interface JobPageDto {
   size: number;
   totalElements: number;
 }
+
+/* ------------------------------------------------------------------ */
+/* Phase 5 — media library (SRS §7.3, OpenAPI Media schemas)            */
+/* ------------------------------------------------------------------ */
+
+export type MediaKindDto = 'IMAGE' | 'VIDEO_CLIP' | 'AUDIO' | 'MUSIC' | 'SUBTITLE';
+
+export interface MediaAssetDto {
+  id: string;
+  workspaceId: string;
+  kind: MediaKindDto;
+  label: string;
+  prompt: string;
+  providerId?: string | null;
+  modelId?: string | null;
+  source: 'AI' | 'UPLOAD' | 'STOCK';
+  licensing?: string | null;
+  attribution?: string | null;
+  provenance: string;
+  contentType: string;
+  sizeBytes: number;
+  width?: number | null;
+  height?: number | null;
+  durationSeconds?: number | null;
+  costUsd: number;
+  costType: 'ACTUAL' | 'ESTIMATED';
+  currentVersion: number;
+  seriesId?: string | null;
+  scriptId?: string | null;
+  sceneId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MediaAssetPageDto {
+  items: MediaAssetDto[];
+  page: number;
+  size: number;
+  totalElements: number;
+}
+
+export interface MediaVersionDto {
+  id: string;
+  assetId: string;
+  version: number;
+  objectKey: string;
+  contentType: string;
+  sizeBytes: number;
+  checksumSha256: string;
+  provenance: string;
+  licensing?: string | null;
+  attribution?: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface UploadMediaInput {
+  file: File;
+  label?: string;
+  license?: string;
+  attribution?: string;
+  kind?: MediaKindDto;
+}
+
+export interface GenerateImageRequest {
+  prompt?: string;
+  seriesId?: string;
+  scriptId?: string;
+  sceneId?: string;
+  style?: string;
+  width?: number;
+  height?: number;
+  idempotencyKey?: string;
+}
+
+export interface GenerateVideoClipRequest {
+  prompt?: string;
+  seriesId?: string;
+  scriptId?: string;
+  sceneId?: string;
+  durationSeconds?: number;
+  style?: string;
+  idempotencyKey?: string;
+}
+
+export type AudioKindDto = 'AUDIO' | 'MUSIC' | 'SUBTITLE';
+
+export interface GenerateAudioRequest {
+  kind: AudioKindDto;
+  text?: string;
+  prompt?: string;
+  voice?: string;
+  language?: string;
+  durationSeconds?: number;
+  style?: string;
+  assetId?: string;
+  seriesId?: string;
+  scriptId?: string;
+  sceneId?: string;
+  idempotencyKey?: string;
+}
+
+export interface RegenerateMediaRequest {
+  idempotencyKey?: string;
+}

@@ -6,6 +6,10 @@ import { createServer } from 'node:http';
 
 const port = Number(process.env.PROVIDER_STUB_PORT ?? 9999);
 
+// 1x1 PNG used by the /v1/images/generations stub (deterministic media generation E2E).
+const PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
 function contentFor(prompt) {
   const stamp = Date.now().toString(36);
   if (prompt.includes('[YOUTUBE]')) {
@@ -72,6 +76,16 @@ const server = createServer(async (request, response) => {
           { id: 'gpt-4o-mini', object: 'model' },
           { id: 'dall-e-3', object: 'model' },
         ],
+      }),
+    );
+    return;
+  }
+  if (request.method === 'POST' && request.url?.startsWith('/v1/images/generations')) {
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(
+      JSON.stringify({
+        created: Math.floor(Date.now() / 1000),
+        data: [{ b64_json: PNG_BASE64 }],
       }),
     );
     return;

@@ -225,4 +225,39 @@ describe('YippiloHttpClient', () => {
     );
     localStorage.removeItem('yippilo-studio-ui.activeWorkspaceId');
   });
+
+  it('uploads media as multipart form data with CSRF and no JSON content type', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf-upload';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse(201, { id: 'asset-1', label: 'Poster' }),
+    );
+    const file = new File(['png-bytes'], 'poster.png', { type: 'image/png' });
+
+    await new YippiloHttpClient().uploadMedia({
+      file,
+      label: 'Poster',
+      license: 'CC0-1.0',
+      attribution: 'Local fixture',
+    });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/media/upload');
+    expect(init?.method).toBe('POST');
+    const headers = init?.headers as Record<string, string>;
+    expect(headers['X-XSRF-TOKEN']).toBe('csrf-upload');
+    expect(headers['Content-Type']).toBeUndefined();
+    const form = init?.body as FormData;
+    expect(form).toBeInstanceOf(FormData);
+    expect(form.get('file')).toBeInstanceOf(File);
+    expect(form.get('label')).toBe('Poster');
+    expect(form.get('license')).toBe('CC0-1.0');
+    expect(form.get('attribution')).toBe('Local fixture');
+  });
+
+  it('builds the same-origin media download URL', () => {
+    expect(new YippiloHttpClient().mediaDownloadUrl('asset-7')).toBe('/api/v1/media/asset-7/download');
+    expect(new YippiloHttpClient('http://localhost:8080').mediaDownloadUrl('asset-7')).toBe(
+      'http://localhost:8080/api/v1/media/asset-7/download',
+    );
+  });
 });

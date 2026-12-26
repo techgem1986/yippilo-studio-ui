@@ -70,7 +70,9 @@ export function Sidebar() {
           <div key={section.group}>
             <div className="label-caps px-3 pb-1.5">{section.group}</div>
             <div className="space-y-0.5">
-              {section.items.map((item) => (
+              {section.items
+                .filter((item) => apiMode === 'http' || !item.httpOnly)
+                .map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
