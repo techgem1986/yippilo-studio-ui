@@ -58,7 +58,31 @@ import type {
   WorkspaceDto,
   WorkspaceMemberDto,
   AddSceneRequest,
+  ActivityEventDto,
+  AnalyticsOverviewDto,
+  AutomationConfigDto,
+  AutomationConfigRequest,
+  AutomationRunDto,
+  BillingAccountDto,
+  ConnectAccountRequest,
+  CreatePublishingJobRequest,
   CreateVideoRequest,
+  CreditBalanceDto,
+  CreditTransactionPageDto,
+  DashboardSummaryDto,
+  MediaDeliveryConfigDto,
+  NotificationDto,
+  OAuthStartDto,
+  PublishingJobDetailDto,
+  PublishingJobDto,
+  PublishingJobPageDto,
+  ReconciliationEntryDto,
+  ReschedulePublishingRequest,
+  SocialAccountDto,
+  SocialPlatformDto,
+  SystemSettingsDto,
+  UpdateMediaDeliveryRequest,
+  UsageRecordPageDto,
 } from './contracts';
 
 /** Error surfaced when an HTTP-mode caller invokes an operation that is not migrated yet. */
@@ -534,6 +558,245 @@ export class YippiloHttpClient {
 
   videoThumbnailUrl(id: string): string {
     return `${this.baseUrl}/api/v1/videos/${id}/thumbnail`;
+  }
+
+  /* ---------------- Phase 7: social accounts + publishing ---------------- */
+
+  listSocialAccounts(): Promise<SocialAccountDto[]> {
+    return this.request<SocialAccountDto[]>('/api/v1/social/accounts');
+  }
+
+  /** Starts the OAuth redirect; the caller navigates to `authorizationUrl` (state/PKCE issued). */
+  startSocialConnect(
+    platform: SocialPlatformDto,
+    body: ConnectAccountRequest = {},
+  ): Promise<OAuthStartDto> {
+    return this.request<OAuthStartDto>(`/api/v1/social/${platform.toLowerCase()}/connect`, {
+      method: 'POST',
+      body,
+    });
+  }
+
+  reconnectSocialAccount(id: string): Promise<SocialAccountDto> {
+    return this.request<SocialAccountDto>(`/api/v1/social/accounts/${id}/reconnect`, {
+      method: 'POST',
+    });
+  }
+
+  disconnectSocialAccount(id: string): Promise<void> {
+    return this.request<void>(`/api/v1/social/accounts/${id}`, { method: 'DELETE' });
+  }
+
+  getMediaDelivery(): Promise<MediaDeliveryConfigDto> {
+    return this.request<MediaDeliveryConfigDto>('/api/v1/social/media-delivery');
+  }
+
+  updateMediaDelivery(body: UpdateMediaDeliveryRequest): Promise<MediaDeliveryConfigDto> {
+    return this.request<MediaDeliveryConfigDto>('/api/v1/social/media-delivery', {
+      method: 'PUT',
+      body,
+    });
+  }
+
+  listPublishingJobs(params: { status?: string; page?: number; size?: number } = {}): Promise<PublishingJobPageDto> {
+    const query = new URLSearchParams();
+    if (params.status) query.set('status', params.status);
+    if (params.page !== undefined) query.set('page', String(params.page));
+    if (params.size !== undefined) query.set('size', String(params.size));
+    const suffix = query.toString();
+    return this.request<PublishingJobPageDto>(
+      `/api/v1/publishing/jobs${suffix ? `?${suffix}` : ''}`,
+    );
+  }
+
+  createPublishingJob(body: CreatePublishingJobRequest): Promise<PublishingJobDto> {
+    return this.request<PublishingJobDto>('/api/v1/publishing/jobs', { method: 'POST', body });
+  }
+
+  getPublishingJob(id: string): Promise<PublishingJobDetailDto> {
+    return this.request<PublishingJobDetailDto>(`/api/v1/publishing/jobs/${id}`);
+  }
+
+  approvePublishingJob(id: string): Promise<PublishingJobDto> {
+    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/approve`, {
+      method: 'POST',
+    });
+  }
+
+  rejectPublishingJob(id: string): Promise<PublishingJobDto> {
+    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/reject`, {
+      method: 'POST',
+    });
+  }
+
+  cancelPublishingJob(id: string): Promise<PublishingJobDto> {
+    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/cancel`, {
+      method: 'POST',
+    });
+  }
+
+  retryPublishingJob(id: string): Promise<PublishingJobDto> {
+    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/retry`, {
+      method: 'POST',
+    });
+  }
+
+  /** Runs a due scheduled job immediately (the scheduler entry point; used for operator actions). */
+  runPublishingJob(id: string): Promise<PublishingJobDto> {
+    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/run`, { method: 'POST' });
+  }
+
+  reschedulePublishingJob(
+    id: string,
+    body: ReschedulePublishingRequest,
+  ): Promise<PublishingJobDto> {
+    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/reschedule`, {
+      method: 'POST',
+      body,
+    });
+  }
+
+  /* ---------------- Phase 8: automation, runs and notifications ---------------- */
+
+  listAutomationConfigs(): Promise<AutomationConfigDto[]> {
+    return this.request<AutomationConfigDto[]>('/api/v1/automation/configurations');
+  }
+
+  createAutomationConfig(body: AutomationConfigRequest): Promise<AutomationConfigDto> {
+    return this.request<AutomationConfigDto>('/api/v1/automation/configurations', {
+      method: 'POST',
+      body,
+    });
+  }
+
+  updateAutomationConfig(
+    id: string,
+    body: AutomationConfigRequest,
+  ): Promise<AutomationConfigDto> {
+    return this.request<AutomationConfigDto>(`/api/v1/automation/configurations/${id}`, {
+      method: 'PUT',
+      body,
+    });
+  }
+
+  deleteAutomationConfig(id: string): Promise<void> {
+    return this.request<void>(`/api/v1/automation/configurations/${id}`, { method: 'DELETE' });
+  }
+
+  pauseAutomation(id: string, reason?: string): Promise<AutomationConfigDto> {
+    return this.request<AutomationConfigDto>(`/api/v1/automation/${id}/pause`, {
+      method: 'POST',
+      body: { reason },
+    });
+  }
+
+  resumeAutomation(id: string): Promise<AutomationConfigDto> {
+    return this.request<AutomationConfigDto>(`/api/v1/automation/${id}/resume`, {
+      method: 'POST',
+    });
+  }
+
+  runAutomationNow(id: string): Promise<AutomationRunDto> {
+    return this.request<AutomationRunDto>(`/api/v1/automation/${id}/run`, { method: 'POST' });
+  }
+
+  listAutomationRuns(seriesId?: string): Promise<AutomationRunDto[]> {
+    const suffix = seriesId ? `?seriesId=${encodeURIComponent(seriesId)}` : '';
+    return this.request<AutomationRunDto[]>(`/api/v1/automation/runs${suffix}`);
+  }
+
+  listNotifications(unreadOnly = false): Promise<NotificationDto[]> {
+    const suffix = unreadOnly ? '?unreadOnly=true' : '';
+    return this.request<NotificationDto[]>(`/api/v1/notifications${suffix}`);
+  }
+
+  markAllNotificationsRead(): Promise<void> {
+    return this.request<void>('/api/v1/notifications/read-all', { method: 'POST' });
+  }
+
+  /* ---------------- Phase 9: billing, usage, dashboard, analytics, settings ---------------- */
+
+  usageRecords(page = 0, size = 50): Promise<UsageRecordPageDto> {
+    return this.request<UsageRecordPageDto>(
+      `/api/v1/usage/transactions?page=${page}&size=${size}`,
+    );
+  }
+
+  /** Same-origin download URL for the usage export (CSV or JSON). */
+  usageExportUrl(format: 'csv' | 'json' = 'csv'): string {
+    return `${this.baseUrl}/api/v1/usage/export?format=${format}`;
+  }
+
+  billingAccounts(): Promise<BillingAccountDto[]> {
+    return this.request<BillingAccountDto[]>('/api/v1/billing/accounts');
+  }
+
+  billingCredits(): Promise<CreditBalanceDto> {
+    return this.request<CreditBalanceDto>('/api/v1/billing/credits');
+  }
+
+  billingTransactions(
+    params: { ledger?: string; page?: number; size?: number } = {},
+  ): Promise<CreditTransactionPageDto> {
+    const query = new URLSearchParams();
+    if (params.ledger) query.set('ledger', params.ledger);
+    if (params.page !== undefined) query.set('page', String(params.page));
+    if (params.size !== undefined) query.set('size', String(params.size));
+    const suffix = query.toString();
+    return this.request<CreditTransactionPageDto>(
+      `/api/v1/billing/transactions${suffix ? `?${suffix}` : ''}`,
+    );
+  }
+
+  billingReconciliation(): Promise<ReconciliationEntryDto[]> {
+    return this.request<ReconciliationEntryDto[]>('/api/v1/billing/reconciliation');
+  }
+
+  dashboardSummary(): Promise<DashboardSummaryDto> {
+    return this.request<DashboardSummaryDto>('/api/v1/dashboard/summary');
+  }
+
+  activityFeed(): Promise<ActivityEventDto[]> {
+    return this.request<ActivityEventDto[]>('/api/v1/activity');
+  }
+
+  analyticsOverview(): Promise<AnalyticsOverviewDto> {
+    return this.request<AnalyticsOverviewDto>('/api/v1/analytics/overview');
+  }
+
+  syncAnalytics(): Promise<AnalyticsOverviewDto> {
+    return this.request<AnalyticsOverviewDto>('/api/v1/analytics/engagement/sync', {
+      method: 'POST',
+    });
+  }
+
+  systemSettings(): Promise<SystemSettingsDto> {
+    return this.request<SystemSettingsDto>('/api/v1/settings');
+  }
+
+  updateAiBillingMode(aiBillingMode: string): Promise<SystemSettingsDto> {
+    return this.request<SystemSettingsDto>('/api/v1/settings', {
+      method: 'PUT',
+      body: { aiBillingMode },
+    });
+  }
+
+  /** Development/test profiles only; answers 404 in production-like profiles. */
+  resetWorkspaceData(): Promise<void> {
+    return this.request<void>('/api/v1/settings/reset', { method: 'POST' });
+  }
+
+  exportWorkspace(id: string): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>(`/api/v1/workspaces/${id}/export`, {
+      method: 'POST',
+    });
+  }
+
+  deleteWorkspace(id: string, confirmName: string): Promise<void> {
+    return this.request<void>(
+      `/api/v1/workspaces/${id}?confirmName=${encodeURIComponent(confirmName)}`,
+      { method: 'DELETE' },
+    );
   }
 
   /** Explicit failure for operations that have not been migrated to the HTTP transport yet. */

@@ -493,7 +493,11 @@ export function HttpSeriesScreen({
               <Button
                 type="submit"
                 variant="primary"
-                disabled={busy === 'create' || !form.name.trim()}
+                disabled={
+                  busy === 'create' ||
+                  !form.name.trim() ||
+                  !(form.projectId || projects[0]?.id)
+                }
               >
                 {busy === 'create' ? 'Creating…' : 'Create series'}
               </Button>

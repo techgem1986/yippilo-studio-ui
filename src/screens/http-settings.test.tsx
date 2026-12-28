@@ -21,6 +21,11 @@ const httpClientMock = vi.hoisted(() => ({
   updateProfile: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
+  systemSettings: vi.fn(),
+  updateAiBillingMode: vi.fn(),
+  exportWorkspace: vi.fn(),
+  resetWorkspaceData: vi.fn(),
+  deleteWorkspace: vi.fn(),
 }));
 
 vi.mock('@/api/transport', () => ({
@@ -96,6 +101,14 @@ function renderShell(initialPath = '/settings') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  httpClientMock.systemSettings.mockResolvedValue({
+    encryptionKeyVersion: 'k1',
+    renderWorkerConcurrency: 2,
+    aiBillingMode: 'HYBRID',
+    videoRenderer: 'FFMPEG',
+    storageBucket: 'yippilo-media',
+    apiMode: 'http',
+  });
   localStorage.clear();
   httpClientMock.session.mockResolvedValue({
     authenticated: true,

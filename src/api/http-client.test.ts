@@ -260,4 +260,32 @@ describe('YippiloHttpClient', () => {
       'http://localhost:8080/api/v1/media/asset-7/download',
     );
   });
+
+  it('calls the social, media-delivery and publishing endpoints with the expected paths', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf-social';
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => jsonResponse(200, {}));
+
+    const client = new YippiloHttpClient();
+    await client.startSocialConnect('YOUTUBE');
+    await client.updateMediaDelivery({ mode: 'TEMPORARY_SIGNED_HOSTING', signedUrlTtlSeconds: 900 });
+    await client.listPublishingJobs({ status: 'FAILED', page: 1, size: 20 });
+    await client.approvePublishingJob('job-1');
+    await client.runPublishingJob('job-2');
+
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls).toEqual([
+      '/api/v1/social/youtube/connect',
+      '/api/v1/social/media-delivery',
+      '/api/v1/publishing/jobs?status=FAILED&page=1&size=20',
+      '/api/v1/publishing/jobs/job-1/approve',
+      '/api/v1/publishing/jobs/job-2/run',
+    ]);
+    const connectInit = fetchMock.mock.calls[0][1];
+    expect(connectInit?.method).toBe('POST');
+    expect((connectInit?.headers as Record<string, string>)['X-XSRF-TOKEN']).toBe('csrf-social');
+    expect(JSON.parse(String(connectInit?.body))).toEqual({});
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('PUT');
+  });
 });

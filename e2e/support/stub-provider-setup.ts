@@ -71,7 +71,8 @@ export async function configureStubModelRoute(
     });
     if (updated.status >= 400) return { ok: false, detail: updated };
 
-    const stamp = Date.now();
+    // Random suffix keeps concurrent E2E workers from colliding on the same millisecond name.
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const credential = await call('/api/v1/providers/credentials', 'POST', {
       providerId,
       credentialName: `e2e-stub-${stamp}`,

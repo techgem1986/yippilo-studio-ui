@@ -692,3 +692,325 @@ export interface RenderVideoRequest {
   quality?: RenderQualityDto;
   idempotencyKey?: string;
 }
+
+/* ------------------------------------------------------------------ */
+/* Phase 7 — social accounts, media delivery and publishing (OpenAPI    */
+/* Social + Publishing)                                                 */
+/* ------------------------------------------------------------------ */
+
+export type SocialPlatformDto = 'YOUTUBE' | 'FACEBOOK' | 'INSTAGRAM';
+export type AuthorizationStatusDto = 'CONNECTED' | 'EXPIRED' | 'PENDING' | 'REVOKED';
+export type MediaDeliveryModeDto =
+  | 'DIRECT_PUBLIC_HTTPS'
+  | 'TEMPORARY_SIGNED_HOSTING'
+  | 'HOSTED_RELAY';
+export type PublishingStatusDto =
+  | 'DRAFT'
+  | 'SCHEDULED'
+  | 'APPROVAL_REQUIRED'
+  | 'PUBLISHING'
+  | 'PUBLISHED'
+  | 'FAILED'
+  | 'CANCELLED';
+export type ApprovalStatusDto = 'PENDING' | 'APPROVED' | 'REJECTED' | 'NOT_REQUIRED';
+export type PublishingPrivacyDto = 'PRIVATE' | 'UNLISTED' | 'PUBLIC';
+
+export interface SocialAccountDto {
+  id: string;
+  workspaceId: string;
+  platform: SocialPlatformDto;
+  externalAccountId: string;
+  accountName: string;
+  accountType: string;
+  authorizationStatus: AuthorizationStatusDto;
+  tokenExpiresAt?: string | null;
+  scopes: string[];
+  lastError?: string | null;
+  createdAt: string;
+}
+
+export interface ConnectAccountRequest {
+  mode?: string;
+  accountName?: string;
+}
+
+export interface OAuthStartDto {
+  platform: SocialPlatformDto;
+  authorizationUrl: string;
+  stateExpiresAt: string;
+  scopes: string[];
+}
+
+export interface MediaDeliveryConfigDto {
+  mode: MediaDeliveryModeDto;
+  publicBaseUrl?: string | null;
+  signedUrlTtlSeconds: number;
+  reachabilityVerifiedAt?: string | null;
+  ready: boolean;
+  detail: string;
+}
+
+export interface UpdateMediaDeliveryRequest {
+  mode: MediaDeliveryModeDto;
+  publicBaseUrl?: string | null;
+  signedUrlTtlSeconds?: number;
+}
+
+export interface PublishingJobDto {
+  id: string;
+  workspaceId: string;
+  videoProjectId: string;
+  socialAccountId: string;
+  platform: SocialPlatformDto;
+  scheduledAt: string;
+  status: PublishingStatusDto;
+  approvalStatus: ApprovalStatusDto;
+  externalPostId?: string | null;
+  retryCount: number;
+  lastError?: string | null;
+  caption?: string | null;
+  title?: string | null;
+  privacy?: string | null;
+  publishedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublishingAttemptDto {
+  id: string;
+  attemptNumber: number;
+  status: string;
+  externalPostId?: string | null;
+  detail?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+}
+
+export interface PublishingJobDetailDto {
+  job: PublishingJobDto;
+  attempts: PublishingAttemptDto[];
+}
+
+export interface PublishingJobPageDto {
+  items: PublishingJobDto[];
+  page: number;
+  size: number;
+  totalElements: number;
+}
+
+export interface CreatePublishingJobRequest {
+  videoProjectId: string;
+  socialAccountId: string;
+  scheduledAt: string;
+  caption?: string;
+  title?: string;
+  privacy?: PublishingPrivacyDto;
+  requireApproval?: boolean;
+  idempotencyKey?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 8 — automation, scheduling, notifications (OpenAPI Automation */
+/* + System)                                                           */
+/* ------------------------------------------------------------------ */
+
+export type AutomationFrequencyDto = 'DAILY' | 'WEEKLY';
+export type AutomationApprovalModeDto = 'MANUAL' | 'AUTOMATIC';
+export type AutomationStageDto =
+  | 'TOPIC_GENERATION'
+  | 'SCRIPT_GENERATION'
+  | 'SCRIPT_APPROVAL'
+  | 'VIDEO_PROJECT'
+  | 'MEDIA_GENERATION'
+  | 'VIDEO_APPROVAL'
+  | 'RENDERING'
+  | 'PUBLISHING'
+  | 'COMPLETED';
+export type AutomationRunOutcomeDto = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+export type NotificationLevelDto = 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
+
+export interface AutomationConfigDto {
+  id: string;
+  workspaceId: string;
+  seriesId: string;
+  enabled: boolean;
+  paused: boolean;
+  frequency: AutomationFrequencyDto;
+  timeOfDay: string;
+  daysOfWeek: number[];
+  timezone: string;
+  destinations: SocialPlatformDto[];
+  autoPublish: boolean;
+  scriptApproval: AutomationApprovalModeDto;
+  videoApproval: AutomationApprovalModeDto;
+  publishingApproval: AutomationApprovalModeDto;
+  budget: Record<string, unknown>;
+  nextRunAt?: string | null;
+  lastRunAt?: string | null;
+  pauseReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AutomationConfigRequest {
+  seriesId: string;
+  enabled?: boolean;
+  frequency: AutomationFrequencyDto;
+  timeOfDay: string;
+  daysOfWeek?: number[];
+  timezone: string;
+  destinations?: SocialPlatformDto[];
+  autoPublish?: boolean;
+  scriptApproval?: AutomationApprovalModeDto;
+  videoApproval?: AutomationApprovalModeDto;
+  publishingApproval?: AutomationApprovalModeDto;
+  budget?: Record<string, unknown>;
+}
+
+export interface AutomationRunDto {
+  id: string;
+  configId: string;
+  seriesId: string;
+  scheduledFor: string;
+  startedAt: string;
+  trigger: string;
+  outcome: AutomationRunOutcomeDto;
+  stage: AutomationStageDto;
+  producedScriptId?: string | null;
+  producedVideoId?: string | null;
+  note?: string | null;
+  finishedAt?: string | null;
+}
+
+export interface NotificationDto {
+  id: string;
+  level: NotificationLevelDto;
+  title: string;
+  body: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface ReschedulePublishingRequest {
+  scheduledAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Phase 9 — billing ledger, usage, dashboard, analytics, settings     */
+/* ------------------------------------------------------------------ */
+
+export type BillingLedgerDto = 'BYOK' | 'MANAGED';
+export type CreditTransactionTypeDto = 'RESERVE' | 'DEBIT' | 'RELEASE' | 'REFUND' | 'TOPUP';
+export type ReconciliationOutcomeDto = 'RECONCILED' | 'RELEASED' | 'REFUNDED' | 'FAILED';
+export type MetricsAvailabilityDto = 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE';
+export type AiBillingModeDto = 'HYBRID' | 'BYOK_ONLY';
+
+export interface BillingAccountDto {
+  id: string;
+  workspaceId: string;
+  ledger: BillingLedgerDto;
+  currency: string;
+  balance: number;
+  createdAt: string;
+}
+
+export interface CreditPositionDto {
+  currency: string;
+  available: number;
+  reserved: number;
+}
+
+export interface CreditBalanceDto {
+  managedCredits: CreditPositionDto[];
+  gatewayConfigured: boolean;
+}
+
+export interface CreditTransactionDto {
+  id: string;
+  billingAccountId: string;
+  ledger: BillingLedgerDto;
+  transactionType: CreditTransactionTypeDto;
+  amount: number;
+  currency: string;
+  referenceId: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface CreditTransactionPageDto {
+  items: CreditTransactionDto[];
+  page: number;
+  size: number;
+  totalElements: number;
+}
+
+export interface ReconciliationEntryDto {
+  id: string;
+  reservationId?: string | null;
+  referenceId: string;
+  ledger: BillingLedgerDto;
+  estimatedAmount: number;
+  actualAmount?: number | null;
+  releasedAmount: number;
+  currency: string;
+  outcome: ReconciliationOutcomeDto;
+  createdAt: string;
+}
+
+export interface UsageRecordDto {
+  id: string;
+  providerId: string;
+  modelId?: string | null;
+  task: string;
+  billingMode: BillingLedgerDto;
+  inputTokens?: number | null;
+  outputTokens?: number | null;
+  estimatedCost: number;
+  actualCost?: number | null;
+  costType: 'ACTUAL' | 'ESTIMATED';
+  currency: string;
+  createdAt: string;
+}
+
+export interface UsageRecordPageDto {
+  items: UsageRecordDto[];
+  page: number;
+  size: number;
+  totalElements: number;
+}
+
+export interface ActivityEventDto {
+  id: string;
+  at: string;
+  kind: string;
+  message: string;
+}
+
+export interface DashboardSummaryDto {
+  totalVideos: number;
+  generatedVideos: number;
+  publishedVideos: number;
+  upcomingPublishing: PublishingJobDto[];
+  providerHealth: ProviderDto[];
+  automationActive: number;
+  aiExpenditure: Record<string, unknown>;
+  recentActivity: ActivityEventDto[];
+}
+
+export interface AnalyticsOverviewDto {
+  totalViews: number;
+  totalWatchTimeMinutes: number;
+  publishSuccessRate: number;
+  audienceGrowth: Array<Record<string, unknown>>;
+  publishedPosts: Array<Record<string, unknown>>;
+  metricsAvailability: MetricsAvailabilityDto;
+}
+
+export interface SystemSettingsDto {
+  encryptionKeyVersion: string;
+  renderWorkerConcurrency: number;
+  aiBillingMode: AiBillingModeDto;
+  videoRenderer: string;
+  storageBucket: string;
+  apiMode: string;
+}

@@ -1,7 +1,6 @@
 import { lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/app-shell';
-import { HttpPlaceholderScreen } from './http-placeholder';
 import { HttpSettingsScreen } from './http-settings';
 import { useHttpWorkspace } from './http-workspace-context';
 
@@ -22,6 +21,24 @@ const HttpVideosScreen = lazy(() =>
 );
 const HttpEditorScreen = lazy(() =>
   import('./http-editor').then((module) => ({ default: module.HttpEditorScreen })),
+);
+const HttpPlatformsScreen = lazy(() =>
+  import('./http-platforms').then((module) => ({ default: module.HttpPlatformsScreen })),
+);
+const HttpPublishingScreen = lazy(() =>
+  import('./http-publishing').then((module) => ({ default: module.HttpPublishingScreen })),
+);
+const HttpAutomationScreen = lazy(() =>
+  import('./http-automation').then((module) => ({ default: module.HttpAutomationScreen })),
+);
+const HttpDashboardScreen = lazy(() =>
+  import('./http-dashboard').then((module) => ({ default: module.HttpDashboardScreen })),
+);
+const HttpBillingScreen = lazy(() =>
+  import('./http-billing').then((module) => ({ default: module.HttpBillingScreen })),
+);
+const HttpAnalyticsScreen = lazy(() =>
+  import('./http-analytics').then((module) => ({ default: module.HttpAnalyticsScreen })),
 );
 
 function SeriesRoute() {
@@ -82,6 +99,50 @@ function EditorRoute() {
   return <HttpEditorScreen key={activeWorkspaceId ?? 'no-workspace'} />;
 }
 
+function PlatformsRoute() {
+  const { activeWorkspaceId, isAdmin } = useHttpWorkspace();
+  return (
+    <HttpPlatformsScreen
+      key={activeWorkspaceId ?? 'no-workspace'}
+      workspaceId={activeWorkspaceId}
+      isAdmin={isAdmin}
+    />
+  );
+}
+
+function PublishingRoute() {
+  const { activeWorkspaceId } = useHttpWorkspace();
+  return (
+    <HttpPublishingScreen key={activeWorkspaceId ?? 'no-workspace'} workspaceId={activeWorkspaceId} />
+  );
+}
+
+function AutomationRoute() {
+  const { activeWorkspaceId, isAdmin } = useHttpWorkspace();
+  return (
+    <HttpAutomationScreen
+      key={activeWorkspaceId ?? 'no-workspace'}
+      workspaceId={activeWorkspaceId}
+      isAdmin={isAdmin}
+    />
+  );
+}
+
+function DashboardRoute() {
+  const { activeWorkspaceId } = useHttpWorkspace();
+  return <HttpDashboardScreen key={activeWorkspaceId ?? 'no-workspace'} workspaceId={activeWorkspaceId} />;
+}
+
+function BillingRoute() {
+  const { activeWorkspaceId } = useHttpWorkspace();
+  return <HttpBillingScreen key={activeWorkspaceId ?? 'no-workspace'} workspaceId={activeWorkspaceId} />;
+}
+
+function AnalyticsRoute() {
+  const { activeWorkspaceId } = useHttpWorkspace();
+  return <HttpAnalyticsScreen key={activeWorkspaceId ?? 'no-workspace'} workspaceId={activeWorkspaceId} />;
+}
+
 /**
  * HTTP-mode route table. It mirrors the prototype navigation and renders inside the same AppShell
  * (sidebar, topbar, command palette) so both transports share one layout. Migrated screens are
@@ -91,72 +152,18 @@ export function HttpRoutes() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route
-          path="/"
-          element={
-            <HttpPlaceholderScreen
-              title="Dashboard"
-              phase="Phase 9"
-              description="Dashboard summaries, queue/activity feeds and provider health are backed by Phase 9 APIs. Use the backend-backed pages below in the meantime."
-            />
-          }
-        />
+        <Route path="/" element={<DashboardRoute />} />
         <Route path="/series" element={<SeriesRoute />} />
         <Route path="/scripts" element={<ScriptsRoute />} />
         <Route path="/media" element={<MediaRoute />} />
         <Route path="/videos" element={<VideosRoute />} />
         <Route path="/editor" element={<EditorRoute />} />
-        <Route
-          path="/platforms"
-          element={
-            <HttpPlaceholderScreen
-              title="Social accounts"
-              phase="Phase 7"
-              description="OAuth account connections for YouTube, Facebook Pages and Instagram arrive with the social publishing phase."
-            />
-          }
-        />
-        <Route
-          path="/calendar"
-          element={
-            <HttpPlaceholderScreen
-              title="Publishing Calendar"
-              phase="Phase 8"
-              description="Scheduling, approval queue and publishing history arrive with the automation phase."
-            />
-          }
-        />
-        <Route
-          path="/automation"
-          element={
-            <HttpPlaceholderScreen
-              title="Automation engine"
-              phase="Phase 8"
-              description="Automation configurations, runs and pause/resume controls arrive with the automation phase."
-            />
-          }
-        />
+        <Route path="/platforms" element={<PlatformsRoute />} />
+        <Route path="/calendar" element={<PublishingRoute />} />
+        <Route path="/automation" element={<AutomationRoute />} />
         <Route path="/providers" element={<ProvidersRoute />} />
-        <Route
-          path="/billing"
-          element={
-            <HttpPlaceholderScreen
-              title="Usage & billing"
-              phase="Phase 9"
-              description="Managed credits, ledgers, budgets and usage exports arrive with the billing phase."
-            />
-          }
-        />
-        <Route
-          path="/analytics"
-          element={
-            <HttpPlaceholderScreen
-              title="Analytics"
-              phase="Phase 9"
-              description="Cross-platform analytics snapshots arrive with the analytics phase."
-            />
-          }
-        />
+        <Route path="/billing" element={<BillingRoute />} />
+        <Route path="/analytics" element={<AnalyticsRoute />} />
         <Route path="/settings" element={<HttpSettingsScreen />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

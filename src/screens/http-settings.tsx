@@ -6,6 +6,7 @@ import { httpClient } from '@/api/transport';
 import { Badge, Button, Field, Input, Panel, PanelHeader, Select, Switch } from '@/components/ui';
 import { readPreferenceString, withPreferenceStrings } from '@/lib/workspace-selection';
 import { useApp } from '@/store/app-context';
+import { HttpSettingsRuntimePanel } from './http-settings-extra';
 import { useHttpWorkspace } from './http-workspace-context';
 
 interface WorkspaceFormState {
@@ -445,6 +446,11 @@ export function HttpSettingsScreen() {
             <Switch checked={theme === 'dark'} onChange={toggleTheme} label="Toggle theme" />
           </div>
         </Panel>
+        <HttpSettingsRuntimePanel
+          workspaceId={workspace?.id ?? null}
+          workspaceName={workspace?.name ?? ''}
+          isAdmin={isAdmin}
+        />
       </div>
     </div>
   );

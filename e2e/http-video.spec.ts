@@ -281,7 +281,7 @@ test.describe('@phase-6 @http-phase6 HTTP video project flows', () => {
     await expect(page.getByRole('heading', { name: projectTitle })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText('Latest render v1: SUCCEEDED')).toBeVisible();
+    await expect(page.getByText('Latest render v1: SUCCEEDED').first()).toBeVisible();
     await page.getByRole('button', { name: `Delete ${projectTitle}` }).click();
     await page.getByRole('button', { name: `Confirm delete ${projectTitle}` }).click();
     await expect(page.getByRole('status')).toContainText(
