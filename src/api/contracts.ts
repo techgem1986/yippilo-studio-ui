@@ -101,6 +101,13 @@ export interface LoginRequest {
   password: string;
 }
 
+/** POST /api/v1/auth/register — controlled registration (display name + password ≥ 10 chars). */
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  displayName: string;
+}
+
 /* ------------------------------------------------------------------ */
 /* Phase 3 — AI provider hub (SRS §7.2, OpenAPI Provider/Credential)   */
 /* ------------------------------------------------------------------ */
@@ -732,6 +739,34 @@ export interface SocialAccountDto {
 export interface ConnectAccountRequest {
   mode?: string;
   accountName?: string;
+}
+
+/** OAuth readiness for one publish destination (GET /social/platforms). */
+export interface SocialPlatformReadinessDto {
+  platform: SocialPlatformDto;
+  provider?: string | null;
+  configured: boolean;
+  /** ENVIRONMENT = deployment variables, APP_SETTINGS = stored in-app by an administrator. */
+  credentialSource?: 'ENVIRONMENT' | 'APP_SETTINGS' | 'NONE';
+  /** Exact callback URI the provider app must have registered. */
+  redirectUri?: string;
+  /** Authorization endpoint the provider will redirect to (a localhost URL means a dev stub). */
+  authorizationEndpoint?: string | null;
+  scopes: string[];
+}
+
+/** Platform-level OAuth developer app (one Google/Meta app serves every workspace; ADMIN). */
+export interface SocialOAuthAppDto {
+  provider: 'google' | 'meta';
+  clientId?: string | null;
+  secretConfigured: boolean;
+  source: 'ENVIRONMENT' | 'APP_SETTINGS' | 'NONE';
+  updatedAt?: string | null;
+}
+
+export interface SaveSocialOAuthAppRequest {
+  clientId: string;
+  clientSecret: string;
 }
 
 export interface OAuthStartDto {

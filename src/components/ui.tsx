@@ -241,7 +241,13 @@ export function Modal({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/65 p-6 backdrop-blur-sm animate-fadeIn" onMouseDown={onClose}>
-      <div className={cn('my-auto w-full rounded-2xl border border-line bg-panel shadow-pop animate-slideUp', width)} onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={cn('my-auto w-full rounded-2xl border border-line bg-panel shadow-pop animate-slideUp', width)}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
             <h2 className="text-base font-semibold">{title}</h2>

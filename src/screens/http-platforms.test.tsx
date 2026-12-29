@@ -1,13 +1,19 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MediaDeliveryConfigDto, SocialAccountDto } from '@/api/contracts';
+import type {
+  MediaDeliveryConfigDto,
+  SocialAccountDto,
+  SocialPlatformReadinessDto,
+} from '@/api/contracts';
 import { HttpApiError } from '@/api/http-client';
 import { HttpPlatformsScreen } from './http-platforms';
 
 const httpClientMock = vi.hoisted(() => ({
   listSocialAccounts: vi.fn(),
+  listSocialPlatforms: vi.fn(),
+  saveSocialOAuthApp: vi.fn(),
   startSocialConnect: vi.fn(),
   reconnectSocialAccount: vi.fn(),
   disconnectSocialAccount: vi.fn(),
@@ -20,6 +26,33 @@ vi.mock('@/api/transport', () => ({
   isHttpMode: false,
   httpClient: httpClientMock,
 }));
+
+const platformReadiness: SocialPlatformReadinessDto[] = [
+  {
+    platform: 'YOUTUBE',
+    provider: 'google',
+    configured: true,
+    credentialSource: 'APP_SETTINGS',
+    redirectUri: 'http://localhost:8080/api/v1/social/youtube/callback',
+    scopes: ['https://www.googleapis.com/auth/youtube.upload'],
+  },
+  {
+    platform: 'FACEBOOK',
+    provider: 'meta',
+    configured: true,
+    credentialSource: 'APP_SETTINGS',
+    redirectUri: 'http://localhost:8080/api/v1/social/facebook/callback',
+    scopes: ['pages_manage_posts'],
+  },
+  {
+    platform: 'INSTAGRAM',
+    provider: 'meta',
+    configured: true,
+    credentialSource: 'APP_SETTINGS',
+    redirectUri: 'http://localhost:8080/api/v1/social/instagram/callback',
+    scopes: ['instagram_content_publish'],
+  },
+];
 
 const youtubeAccount: SocialAccountDto = {
   id: 'acct-1',
@@ -70,10 +103,13 @@ const updatedDelivery: MediaDeliveryConfigDto = {
 beforeEach(() => {
   vi.clearAllMocks();
   httpClientMock.listSocialAccounts.mockResolvedValue([youtubeAccount, expiredInstagram]);
+  httpClientMock.listSocialPlatforms.mockResolvedValue(platformReadiness);
   httpClientMock.getMediaDelivery.mockResolvedValue(delivery);
 });
 
-function renderScreen(options: { isAdmin?: boolean; navigate?: (url: string) => void; entry?: string } = {}) {
+function renderScreen(
+  options: { isAdmin?: boolean; navigate?: (url: string) => void; entry?: string } = {},
+) {
   return render(
     <MemoryRouter initialEntries={[options.entry ?? '/platforms']}>
       <HttpPlatformsScreen
@@ -86,7 +122,7 @@ function renderScreen(options: { isAdmin?: boolean; navigate?: (url: string) => 
 }
 
 describe('HttpPlatformsScreen', () => {
-  it('lists persisted accounts with token status, platform readiness and delivery readiness', async () => {
+  it('lists connected accounts per destination with token status and delivery readiness', async () => {
     renderScreen();
     expect(await screen.findByText('Creator Channel')).toBeInTheDocument();
     expect(screen.getByText('Studio Reels')).toBeInTheDocument();
@@ -97,33 +133,184 @@ describe('HttpPlatformsScreen', () => {
     expect(screen.getByText('TEMPORARY_SIGNED_HOSTING')).toBeInTheDocument();
     expect(screen.getByText('ready')).toBeInTheDocument();
     expect(screen.getByText('Media delivery reachability was verified.')).toBeInTheDocument();
-    // YouTube has an authorized account; Instagram needs action; Facebook is not connected.
-    expect(screen.getAllByText('Ready').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Action needed').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Not connected').length).toBeGreaterThan(0);
+    // Facebook has no account yet; Instagram needs attention; YouTube is connected.
+    expect(screen.getByText('Not connected')).toBeInTheDocument();
+    expect(screen.getByText('1 need attention')).toBeInTheDocument();
+    expect(screen.getByText('1 connected')).toBeInTheDocument();
   });
 
-  it('starts the OAuth redirect and navigates to the provider authorization URL', async () => {
+  it('connects in one click when the provider app is already configured', async () => {
     const user = userEvent.setup();
     const navigate = vi.fn();
     httpClientMock.startSocialConnect.mockResolvedValue({
-      platform: 'FACEBOOK',
-      authorizationUrl: 'https://auth.example.com/oauth?state=state-1',
+      platform: 'YOUTUBE',
+      authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=state-1',
       stateExpiresAt: '2026-12-26T12:00:00Z',
-      scopes: ['pages_manage_posts'],
+      scopes: ['https://www.googleapis.com/auth/youtube.upload'],
     });
     renderScreen({ navigate });
     await screen.findByText('Creator Channel');
 
-    await user.click(screen.getByRole('button', { name: 'Connect with Meta' }));
+    await user.click(screen.getByRole('button', { name: 'Connect YouTube' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/Using the saved Google app/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Google client secret')).not.toBeInTheDocument();
 
-    await waitFor(() => expect(httpClientMock.startSocialConnect).toHaveBeenCalledWith('FACEBOOK'));
+    await user.click(within(dialog).getByRole('button', { name: 'Connect with Google' }));
+
+    await waitFor(() => expect(httpClientMock.startSocialConnect).toHaveBeenCalledWith('YOUTUBE'));
     await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith('https://auth.example.com/oauth?state=state-1'),
+      expect(navigate).toHaveBeenCalledWith(
+        'https://accounts.google.com/o/oauth2/v2/auth?state=state-1',
+      ),
+    );
+    expect(httpClientMock.saveSocialOAuthApp).not.toHaveBeenCalled();
+  });
+
+  it('asks for the client ID and secret on first connect, stores them, then connects', async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    httpClientMock.listSocialPlatforms
+      .mockResolvedValueOnce([
+        {
+          platform: 'YOUTUBE',
+          provider: 'google',
+          configured: false,
+          credentialSource: 'NONE',
+          redirectUri: 'http://localhost:8080/api/v1/social/youtube/callback',
+          scopes: [],
+        },
+        ...platformReadiness.slice(1),
+      ])
+      .mockResolvedValue(platformReadiness);
+    httpClientMock.saveSocialOAuthApp.mockResolvedValue({
+      provider: 'google',
+      clientId: 'client-1.apps.googleusercontent.com',
+      secretConfigured: true,
+      source: 'APP_SETTINGS',
+      updatedAt: '2026-12-29T10:00:00Z',
+    });
+    httpClientMock.startSocialConnect.mockResolvedValue({
+      platform: 'YOUTUBE',
+      authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=state-9',
+      stateExpiresAt: '2026-12-26T12:00:00Z',
+      scopes: ['https://www.googleapis.com/auth/youtube.upload'],
+    });
+    renderScreen({ navigate });
+    await screen.findByText('Creator Channel');
+
+    await user.click(screen.getByRole('button', { name: 'Connect YouTube' }));
+    const dialog = await screen.findByRole('dialog');
+    // The exact redirect URI the provider app must have registered is shown for copy/paste.
+    expect(within(dialog).getByText('http://localhost:8080/api/v1/social/youtube/callback')).toBeInTheDocument();
+    const submit = within(dialog).getByRole('button', { name: 'Connect with Google' });
+    expect(submit).toBeDisabled();
+
+    await user.type(within(dialog).getByLabelText('Google client ID'), 'client-1.apps.googleusercontent.com');
+    await user.type(within(dialog).getByLabelText('Google client secret'), 'GOCSPX-secret');
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+
+    await waitFor(() =>
+      expect(httpClientMock.saveSocialOAuthApp).toHaveBeenCalledWith('google', {
+        clientId: 'client-1.apps.googleusercontent.com',
+        clientSecret: 'GOCSPX-secret',
+      }),
+    );
+    await waitFor(() => expect(httpClientMock.startSocialConnect).toHaveBeenCalledWith('YOUTUBE'));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        'https://accounts.google.com/o/oauth2/v2/auth?state=state-9',
+      ),
     );
   });
 
-  it('surfaces an OAuth provider outage instead of fabricating success', async () => {
+  it('asks a workspace administrator to add the app for members who cannot', async () => {
+    const user = userEvent.setup();
+    httpClientMock.listSocialPlatforms.mockResolvedValue([
+      {
+        platform: 'YOUTUBE',
+        provider: 'google',
+        configured: false,
+        credentialSource: 'NONE',
+        redirectUri: 'http://localhost:8080/api/v1/social/youtube/callback',
+        scopes: [],
+      },
+      ...platformReadiness.slice(1),
+    ]);
+    renderScreen({ isAdmin: false });
+    await screen.findByText('Creator Channel');
+
+    await user.click(screen.getByRole('button', { name: 'Connect YouTube' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(/Ask a workspace administrator to add the Google app credentials/),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Google client secret')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Connect with Google' })).toBeDisabled();
+  });
+
+  it('lets an ADMIN replace saved credentials, e.g. after rotating the client secret', async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    httpClientMock.saveSocialOAuthApp.mockResolvedValue({
+      provider: 'google',
+      clientId: 'rotated-client',
+      secretConfigured: true,
+      source: 'APP_SETTINGS',
+      updatedAt: '2026-12-29T11:00:00Z',
+    });
+    httpClientMock.startSocialConnect.mockResolvedValue({
+      platform: 'YOUTUBE',
+      authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=state-2',
+      stateExpiresAt: '2026-12-26T12:00:00Z',
+      scopes: ['https://www.googleapis.com/auth/youtube.upload'],
+    });
+    renderScreen({ navigate });
+    await screen.findByText('Creator Channel');
+
+    await user.click(screen.getByRole('button', { name: 'Connect YouTube' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Google client secret')).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Replace app credentials' }));
+    await user.type(within(dialog).getByLabelText('Google client ID'), 'rotated-client');
+    await user.type(within(dialog).getByLabelText('Google client secret'), 'GOCSPX-rotated');
+    await user.click(within(dialog).getByRole('button', { name: 'Connect with Google' }));
+
+    await waitFor(() =>
+      expect(httpClientMock.saveSocialOAuthApp).toHaveBeenCalledWith('google', {
+        clientId: 'rotated-client',
+        clientSecret: 'GOCSPX-rotated',
+      }),
+    );
+    await waitFor(() => expect(httpClientMock.startSocialConnect).toHaveBeenCalledWith('YOUTUBE'));
+  });
+
+  it('flags a local OAuth stub so demo accounts are not mistaken for real ones', async () => {
+    const user = userEvent.setup();
+    httpClientMock.listSocialPlatforms.mockResolvedValue([
+      {
+        ...platformReadiness[0],
+        authorizationEndpoint: 'http://127.0.0.1:9999/google-auth',
+      },
+      ...platformReadiness.slice(1),
+    ]);
+    renderScreen();
+    await screen.findByText('Creator Channel');
+
+    expect(
+      screen.getByText(/Local OAuth stub in use — accounts connected here are demo data/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Connect YouTube' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      /OAuth endpoints are pointed at a local stub \(127\.0\.0\.1:9999\)/,
+    );
+  });
+
+  it('surfaces a provider outage inside the dialog instead of fabricating success', async () => {
     const user = userEvent.setup();
     const navigate = vi.fn();
     httpClientMock.startSocialConnect.mockRejectedValue(
@@ -137,9 +324,32 @@ describe('HttpPlatformsScreen', () => {
     await screen.findByText('Creator Channel');
 
     await user.click(screen.getByRole('button', { name: 'Connect YouTube' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Connect with Google' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Google OAuth is not configured/);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /Google OAuth is not configured/,
+    );
     expect(navigate).not.toHaveBeenCalled();
+    // The dialog stays usable for a retry.
+    expect(within(dialog).getByRole('button', { name: 'Connect with Google' })).toBeEnabled();
+  });
+
+  it('warns inside the dialog when the setup status could not be read', async () => {
+    const user = userEvent.setup();
+    httpClientMock.listSocialPlatforms.mockRejectedValue(
+      new HttpApiError({ status: 500, code: 'INTERNAL_ERROR', message: 'Status check failed.' }),
+    );
+    renderScreen();
+    await screen.findByText('Creator Channel');
+
+    await user.click(screen.getByRole('button', { name: 'Connect YouTube' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /Couldn.t check the setup status/,
+    );
+    // The admin can still provide credentials, so the flow never dead-ends.
+    expect(within(dialog).getByLabelText('Google client ID')).toBeInTheDocument();
   });
 
   it('requires confirmation before disconnecting and reloads the account list', async () => {
@@ -176,17 +386,17 @@ describe('HttpPlatformsScreen', () => {
     renderScreen();
     await screen.findByText('Studio Reels');
 
-    await user.click(screen.getAllByRole('button', { name: 'Reconnect' })[0]);
+    await user.click(screen.getByRole('button', { name: 'Reconnect' }));
 
     await waitFor(() =>
       expect(httpClientMock.reconnectSocialAccount).toHaveBeenCalledWith('acct-2'),
     );
     await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent('Instagram authorization refreshed.'),
+      expect(screen.getByRole('status')).toHaveTextContent('Studio Reels reconnected.'),
     );
   });
 
-  it('lets an ADMIN persist the media-delivery mode and hides the form from members', async () => {
+  it('lets an ADMIN change the media-delivery mode and hides the form from members', async () => {
     const user = userEvent.setup();
     httpClientMock.getMediaDelivery
       .mockResolvedValueOnce(delivery)
@@ -195,6 +405,7 @@ describe('HttpPlatformsScreen', () => {
     const { unmount } = renderScreen({ isAdmin: true });
     await screen.findByText('Creator Channel');
 
+    await user.click(screen.getByRole('button', { name: 'Change' }));
     await user.click(screen.getByRole('button', { name: /Direct public HTTPS storage/ }));
     await user.type(screen.getByLabelText(/Public base URL/), 'https://media.example.com');
     const ttl = screen.getByLabelText(/Signed URL lifetime/);
@@ -215,28 +426,27 @@ describe('HttpPlatformsScreen', () => {
       ),
     );
     // Reloaded configuration reflects what the backend persisted.
-    expect(screen.getByLabelText(/Public base URL/)).toHaveValue('https://media.example.com');
     expect(screen.getByText('not ready')).toBeInTheDocument();
     unmount();
 
     renderScreen({ isAdmin: false });
     await screen.findByText('Creator Channel');
-    expect(screen.queryByRole('button', { name: 'Save media delivery' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
     expect(
       screen.getByText('Only workspace administrators can change the media-delivery mode.'),
     ).toBeInTheDocument();
   });
 
   it('reports the OAuth callback outcome from the query string and surfaces load errors', async () => {
-    const { unmount } = renderScreen({ entry: '/platforms?connected=acct-9' });
+    const { unmount } = renderScreen({ entry: '/platforms?connected=acct-1' });
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Account acct-9 is connected and its tokens are stored encrypted.',
+      'Account Creator Channel is connected and its tokens are stored encrypted.',
     );
     unmount();
 
     const denied = renderScreen({ entry: '/platforms?error=access_denied' });
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The provider authorization was denied; no account was connected.',
+      'The authorization was cancelled on the provider screen; no account was connected.',
     );
     denied.unmount();
 

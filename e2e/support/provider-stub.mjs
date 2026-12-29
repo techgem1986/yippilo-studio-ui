@@ -5,6 +5,9 @@
 import { createServer } from 'node:http';
 
 const port = Number(process.env.PROVIDER_STUB_PORT ?? 9999);
+// 127.0.0.1 keeps the e2e stub loopback-only; set PROVIDER_STUB_HOST=0.0.0.0 to reach it from
+// Docker containers (host.docker.internal) during local social-connect testing.
+const host = process.env.PROVIDER_STUB_HOST ?? '127.0.0.1';
 
 // 1x1 PNG used by the /v1/images/generations stub (deterministic media generation E2E).
 const PNG_BASE64 =
@@ -174,6 +177,6 @@ const server = createServer(async (request, response) => {
   response.end('{}');
 });
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`Provider stub listening on http://127.0.0.1:${port}/v1`);
+server.listen(port, host, () => {
+  console.log(`Provider stub listening on http://${host}:${port}/v1`);
 });

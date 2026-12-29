@@ -1,4 +1,4 @@
-import { AlertTriangle, Link2, Unplug } from 'lucide-react';
+import { Link2, Unplug } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type {
@@ -7,11 +7,13 @@ import type {
   MediaDeliveryModeDto,
   SocialAccountDto,
   SocialPlatformDto,
+  SocialPlatformReadinessDto,
 } from '@/api/contracts';
 import { describeHttpError } from '@/api/http-client';
 import { httpClient } from '@/api/transport';
+import { ConnectDialog, type ConnectCredentials } from '@/components/platforms/connect-dialog';
 import { Badge, Button, Field, Input, Panel, PanelHeader, type Tone } from '@/components/ui';
-import { PLATFORM_META, PLATFORM_ORDER } from '@/data/platforms';
+import { PLATFORM_META, PLATFORM_ORDER, PLATFORM_PROVIDER_KEY, isLocalStubEndpoint } from '@/data/platforms';
 import { dayShort, relative } from '@/lib/format';
 
 const AUTH_TONE: Record<AuthorizationStatusDto, Tone> = {
@@ -40,6 +42,24 @@ const DELIVERY_MODES: { id: MediaDeliveryModeDto; label: string; body: string }[
   },
 ];
 
+/** OAuth callback failures (`/platforms?error=`) mapped to plain-language copy. */
+const OUTCOME_ERRORS: Record<string, string> = {
+  access_denied: 'The authorization was cancelled on the provider screen; no account was connected.',
+  oauth_failed: 'The provider did not complete the authorization. Try again.',
+  oauth_state_invalid: 'The authorization attempt expired or was already used. Try again.',
+  oauth_state_expired: 'The authorization took longer than 10 minutes. Try again.',
+  oauth_platform_mismatch: 'The authorization belonged to a different platform. Try again.',
+  oauth_code_missing: 'The provider did not return an authorization code. Try again.',
+  oauth_account_unresolved:
+    'The signed-in account has no eligible channel, Page or Instagram professional account.',
+  oauth_permission_denied:
+    'Meta denied the Page permissions (pages_show_list). Add them to your Meta app, approve the Page access on the consent screen and reconnect.',
+  oauth_token_rejected: 'The provider rejected the access token. Reconnect the account.',
+  oauth_token_exchange_failed: 'The provider rejected the token exchange. Try again.',
+  oauth_account_fetch_failed:
+    'The account details could not be read from the provider. Reconnect — if this is Meta, check that pages_show_list / pages_read_engagement are added to the app and approved.',
+};
+
 const daysUntil = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
 
 function defaultNavigate(url: string): void {
@@ -47,9 +67,10 @@ function defaultNavigate(url: string): void {
 }
 
 /**
- * HTTP-mode Social accounts screen (T055): platform cards, OAuth connect/reconnect/disconnect and
- * the persisted media-delivery configuration with its reachability readiness (FR-SOC-001/004/007/
- * 010/011, SRS §3.2). Tokens stay server-side: the UI only ever sees account metadata.
+ * HTTP-mode Social accounts screen (T055): a compact destination list (YouTube / Facebook /
+ * Instagram) with the connected accounts, a single connect dialog that asks for the provider OAuth
+ * app credentials the first time and stores them encrypted, plus the media-delivery configuration
+ * (FR-SOC-001/004/007/010/011, SRS §3.2). Tokens never leave the server.
  */
 export function HttpPlatformsScreen({
   workspaceId,
@@ -62,40 +83,63 @@ export function HttpPlatformsScreen({
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [accounts, setAccounts] = useState<SocialAccountDto[]>([]);
+  const [platforms, setPlatforms] = useState<SocialPlatformReadinessDto[]>([]);
   const [delivery, setDelivery] = useState<MediaDeliveryConfigDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [readinessError, setReadinessError] = useState<string | null>(null);
   const [disconnectConfirmId, setDisconnectConfirmId] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogPlatform, setDialogPlatform] = useState<SocialPlatformDto>('YOUTUBE');
+  const [dialogBusy, setDialogBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
   const [mode, setMode] = useState<MediaDeliveryModeDto>('TEMPORARY_SIGNED_HOSTING');
   const [publicBaseUrl, setPublicBaseUrl] = useState('');
   const [ttl, setTtl] = useState('900');
 
   const load = useCallback(async () => {
     if (!workspaceId) return;
-    const [accountList, deliveryConfig] = await Promise.all([
+    const [accountList, deliveryConfig, platformList] = await Promise.all([
       httpClient.listSocialAccounts(),
       httpClient.getMediaDelivery(),
+      // Readiness decides what the connect dialog can do; on failure it stays unknown (never ready).
+      httpClient.listSocialPlatforms().catch((err: unknown) => {
+        setReadinessError(describeHttpError(err));
+        return [] as SocialPlatformReadinessDto[];
+      }),
     ]);
     setAccounts(accountList);
     setDelivery(deliveryConfig);
     setMode(deliveryConfig.mode);
     setPublicBaseUrl(deliveryConfig.publicBaseUrl ?? '');
     setTtl(String(deliveryConfig.signedUrlTtlSeconds));
+    setPlatforms(platformList);
+    if (platformList.length > 0) setReadinessError(null);
   }, [workspaceId]);
 
   useEffect(() => {
     if (!workspaceId) return;
     let active = true;
-    Promise.all([httpClient.listSocialAccounts(), httpClient.getMediaDelivery()])
-      .then(([accountList, deliveryConfig]) => {
+    Promise.all([
+      httpClient.listSocialAccounts(),
+      httpClient.getMediaDelivery(),
+      httpClient.listSocialPlatforms().catch((err: unknown) => {
+        setReadinessError(describeHttpError(err));
+        return [] as SocialPlatformReadinessDto[];
+      }),
+    ])
+      .then(([accountList, deliveryConfig, platformList]) => {
         if (!active) return;
         setAccounts(accountList);
         setDelivery(deliveryConfig);
         setMode(deliveryConfig.mode);
         setPublicBaseUrl(deliveryConfig.publicBaseUrl ?? '');
         setTtl(String(deliveryConfig.signedUrlTtlSeconds));
+        setPlatforms(platformList);
+        if (platformList.length > 0) setReadinessError(null);
         setError(null);
       })
       .catch((err: unknown) => {
@@ -109,19 +153,19 @@ export function HttpPlatformsScreen({
     };
   }, [workspaceId]);
 
-  // The OAuth callback redirects back here with the outcome in the query string; it is derived
-  // during render (not stored in state) so no effect-driven re-render is needed.
+  // The OAuth callback redirects back here with the outcome in the query string.
   const oauthConnected = searchParams.get('connected');
   const oauthError = searchParams.get('error');
-  const oauthNotice = oauthConnected
-    ? `Account ${oauthConnected} is connected and its tokens are stored encrypted.`
-    : oauthError
-      ? oauthError === 'access_denied'
-        ? 'The provider authorization was denied; no account was connected.'
-        : `OAuth failed (${oauthError}); no account was connected.`
-      : null;
-  const shownError = error ?? (oauthError ? oauthNotice : null);
-  const shownMessage = message ?? (!oauthError ? oauthNotice : null);
+  const connectedAccount = oauthConnected
+    ? accounts.find((account) => account.id === oauthConnected)
+    : undefined;
+  const connectedCount = accounts.filter(
+    (account) => account.authorizationStatus === 'CONNECTED',
+  ).length;
+
+  function clearOutcome() {
+    if (oauthConnected || oauthError) setSearchParams({}, { replace: true });
+  }
 
   async function run(label: string, action: () => Promise<string | void>) {
     setBusy(label);
@@ -140,16 +184,38 @@ export function HttpPlatformsScreen({
     }
   }
 
-  async function connect(platform: SocialPlatformDto) {
-    setBusy(`connect-${platform}`);
-    setError(null);
-    setMessage(null);
+  function openDialog(platform?: SocialPlatformDto) {
+    const target =
+      platform ??
+      PLATFORM_ORDER.find(
+        (option) =>
+          !accounts.some(
+            (account) => account.platform === option && account.authorizationStatus === 'CONNECTED',
+          ),
+      ) ??
+      'YOUTUBE';
+    setDialogPlatform(target);
+    setDialogError(null);
+    setDialogOpen(true);
+  }
+
+  /** Saves the pasted OAuth app (encrypted) when needed, then starts the provider redirect. */
+  async function startConnect(credentials: ConnectCredentials | null) {
+    setDialogBusy(true);
+    setDialogError(null);
     try {
-      const start = await httpClient.startSocialConnect(platform);
+      if (credentials) {
+        await httpClient.saveSocialOAuthApp(PLATFORM_PROVIDER_KEY[dialogPlatform], credentials);
+        const refreshed = await httpClient
+          .listSocialPlatforms()
+          .catch(() => [] as SocialPlatformReadinessDto[]);
+        if (refreshed.length > 0) setPlatforms(refreshed);
+      }
+      const start = await httpClient.startSocialConnect(dialogPlatform);
       navigate(start.authorizationUrl);
     } catch (err) {
-      setError(describeHttpError(err));
-      setBusy(null);
+      setDialogError(describeHttpError(err));
+      setDialogBusy(false);
     }
   }
 
@@ -166,6 +232,10 @@ export function HttpPlatformsScreen({
         signedUrlTtlSeconds: parsedTtl,
       });
       setDelivery(updated);
+      setMode(updated.mode);
+      setPublicBaseUrl(updated.publicBaseUrl ?? '');
+      setTtl(String(updated.signedUrlTtlSeconds));
+      setDeliveryOpen(false);
       return `Media delivery set to ${updated.mode}.`;
     });
   }
@@ -175,17 +245,13 @@ export function HttpPlatformsScreen({
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Social accounts</h1>
         <p className="mt-1 text-xs text-muted">
-          {accounts.length} accounts ·{' '}
-          {accounts.filter((a) => a.authorizationStatus === 'CONNECTED').length} authorized · OAuth
-          tokens are encrypted server-side and never returned to the browser
+          {loading
+            ? 'Loading accounts…'
+            : `${accounts.length} accounts · ${connectedCount} authorized · tokens are encrypted server-side and never returned to the browser`}
         </p>
       </div>
-      <Button
-        variant="primary"
-        onClick={() => void connect('YOUTUBE')}
-        disabled={busy !== null || !workspaceId}
-      >
-        <Link2 className="h-4 w-4" /> Connect YouTube
+      <Button variant="primary" onClick={() => openDialog()} disabled={!workspaceId}>
+        <Link2 className="h-4 w-4" /> Connect account
       </Button>
     </div>
   );
@@ -204,36 +270,60 @@ export function HttpPlatformsScreen({
   return (
     <div className="space-y-5">
       {header}
-      {shownError ? (
-        <div role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">
-          {shownError}
+
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger"
+        >
+          {error}
         </div>
       ) : null}
-      {shownMessage ? (
+      {message ? (
+        <div
+          role="status"
+          className="rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-xs text-success"
+        >
+          {message}
+        </div>
+      ) : null}
+
+      {oauthConnected ? (
         <div
           role="status"
           className="flex items-center justify-between gap-3 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-xs text-success"
         >
-          <span>{shownMessage}</span>
-          {oauthNotice && !oauthError ? (
-            <button
-              type="button"
-              className="text-[11px] underline"
-              onClick={() => setSearchParams({}, { replace: true })}
-            >
-              Dismiss
-            </button>
-          ) : null}
+          <span>
+            Account {connectedAccount ? connectedAccount.accountName : oauthConnected} is connected
+            and its tokens are stored encrypted.
+          </span>
+          <button type="button" className="text-[11px] underline" onClick={clearOutcome}>
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+      {oauthError ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger"
+        >
+          <span>
+            {OUTCOME_ERRORS[oauthError] ??
+              `OAuth failed (${oauthError}); no account was connected.`}
+          </span>
+          <button type="button" className="text-[11px] underline" onClick={clearOutcome}>
+            Dismiss
+          </button>
         </div>
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         {PLATFORM_ORDER.map((platform) => {
           const meta = PLATFORM_META[platform];
+          const readiness = platforms.find((entry) => entry.platform === platform);
           const list = accounts.filter((account) => account.platform === platform);
-          const needsAttention = list.filter(
-            (account) => account.authorizationStatus !== 'CONNECTED',
-          );
+          const attention = list.filter((account) => account.authorizationStatus !== 'CONNECTED');
+          const configured = readiness?.configured === true;
           return (
             <Panel key={platform} className="flex flex-col p-4">
               <div className="flex items-start justify-between gap-2">
@@ -253,114 +343,70 @@ export function HttpPlatformsScreen({
                 </div>
                 {list.length === 0 ? (
                   <Badge tone="neutral">Not connected</Badge>
-                ) : needsAttention.length > 0 ? (
-                  <Badge tone="danger">{needsAttention.length} need attention</Badge>
+                ) : attention.length > 0 ? (
+                  <Badge tone="danger">{attention.length} need attention</Badge>
                 ) : (
                   <Badge tone="success">{list.length} connected</Badge>
                 )}
               </div>
 
-              <p className="mt-3 text-[11px] leading-relaxed text-muted">{meta.requirement}</p>
+              {!configured ? (
+                <p className="mt-3 text-[11px] leading-relaxed text-muted">
+                  {isAdmin
+                    ? `You will be asked for the ${meta.provider} client ID and secret when you connect — stored encrypted on this server.`
+                    : `Ask a workspace administrator to set up the ${meta.provider} app before connecting.`}
+                </p>
+              ) : null}
 
-              <div className="mt-3 flex items-start gap-2 rounded-lg border border-line bg-panel2 px-2.5 py-2 text-[10px] leading-relaxed text-muted">
-                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-warning" />
-                {meta.capabilities.notes}
-              </div>
+              {isLocalStubEndpoint(readiness?.authorizationEndpoint) ? (
+                <p className="mt-2 rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-2 text-[10px] leading-relaxed text-warning">
+                  Local OAuth stub in use — accounts connected here are demo data, not a real{' '}
+                  {meta.provider} account.
+                </p>
+              ) : null}
 
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                <Button
-                  variant={list.length === 0 ? 'primary' : 'secondary'}
-                  size="sm"
-                  onClick={() => void connect(platform)}
-                  disabled={busy !== null}
-                >
-                  <Link2 className="h-3.5 w-3.5" />
-                  {list.length === 0 ? `Connect with ${meta.provider}` : 'Add another account'}
-                </Button>
-                {needsAttention.length > 0 ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy !== null}
-                    onClick={() =>
-                      void run('reconnect', async () => {
-                        await httpClient.reconnectSocialAccount(needsAttention[0].id);
-                        return `${meta.label} authorization refreshed.`;
-                      })
-                    }
-                  >
-                    Reconnect
-                  </Button>
-                ) : null}
-              </div>
-            </Panel>
-          );
-        })}
-      </div>
-
-
-
-      <Panel className="overflow-hidden">
-        <PanelHeader
-          title="Connected accounts"
-          subtitle="Token status is reconciled against the provider; expired accounts pause publishing until reconnected (FR-SOC-010)"
-        />
-        <div className="overflow-x-auto">
-          <table className="table-base">
-            <thead>
-              <tr>
-                <th>Platform</th>
-                <th>Account</th>
-                <th>Type</th>
-                <th>External ID</th>
-                <th>Authorization</th>
-                <th>Token</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {accounts.map((account) => {
-                const expired = account.authorizationStatus !== 'CONNECTED';
-                const days = account.tokenExpiresAt ? daysUntil(account.tokenExpiresAt) : null;
-                return (
-                  <tr key={account.id} className="hover:bg-panel2/50">
-                    <td>
-                      <span className="flex items-center gap-2 text-xs font-medium">
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ background: PLATFORM_META[account.platform].accent }}
-                        />
-                        {PLATFORM_META[account.platform].label}
-                      </span>
-                    </td>
-                    <td className="font-medium">
-                      {account.accountName}
+              <div className="mt-3 space-y-2">
+                {list.map((account) => {
+                  const expired = account.authorizationStatus !== 'CONNECTED';
+                  const days = account.tokenExpiresAt ? daysUntil(account.tokenExpiresAt) : null;
+                  return (
+                    <div
+                      key={account.id}
+                      className="rounded-lg border border-line bg-panel2/60 px-3 py-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-medium">{account.accountName}</div>
+                          <div className="truncate text-[11px] text-muted">
+                            {account.accountType} ·{' '}
+                            <span className="font-mono">{account.externalAccountId}</span>
+                          </div>
+                        </div>
+                        <Badge tone={AUTH_TONE[account.authorizationStatus]}>
+                          {account.authorizationStatus}
+                        </Badge>
+                      </div>
+                      <div className="mt-1 text-[11px]">
+                        {!account.tokenExpiresAt ? (
+                          <span className="text-muted">no expiry reported</span>
+                        ) : expired ? (
+                          <span className="text-danger">
+                            expired {relative(account.tokenExpiresAt)}
+                          </span>
+                        ) : days !== null && days <= 7 ? (
+                          <span className="text-warning">
+                            expires in {days}d · {dayShort(account.tokenExpiresAt)}
+                          </span>
+                        ) : (
+                          <span className="text-muted">
+                            expires {dayShort(account.tokenExpiresAt)}
+                          </span>
+                        )}
+                      </div>
                       {account.lastError ? (
-                        <span className="block text-[10px] text-danger">{account.lastError}</span>
+                        <div className="mt-1 text-[10px] text-danger">{account.lastError}</div>
                       ) : null}
-                    </td>
-                    <td className="text-[11px] text-muted">{account.accountType}</td>
-                    <td className="font-mono text-[11px] text-muted">{account.externalAccountId}</td>
-                    <td>
-                      <Badge tone={AUTH_TONE[account.authorizationStatus]}>
-                        {account.authorizationStatus}
-                      </Badge>
-                    </td>
-                    <td className="text-[11px]">
-                      {!account.tokenExpiresAt ? (
-                        <span className="text-muted">no expiry reported</span>
-                      ) : expired ? (
-                        <span className="text-danger">expired {relative(account.tokenExpiresAt)}</span>
-                      ) : days !== null && days <= 7 ? (
-                        <span className="text-warning">
-                          expires in {days}d · {dayShort(account.tokenExpiresAt)}
-                        </span>
-                      ) : (
-                        <span className="text-muted">expires {dayShort(account.tokenExpiresAt)}</span>
-                      )}
-                    </td>
-                    <td>
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="mt-2 flex items-center justify-end gap-1.5">
                         {disconnectConfirmId === account.id ? (
                           <>
                             <Button
@@ -414,158 +460,140 @@ export function HttpPlatformsScreen({
                           </>
                         )}
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
-              {accounts.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-xs text-muted">
-                    {loading
-                      ? 'Loading accounts…'
-                      : 'No accounts connected yet — connect YouTube, Facebook or Instagram to start publishing.'}
-                  </td>
-                </tr>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                <Button
+                  variant={list.length === 0 ? 'primary' : 'secondary'}
+                  size="sm"
+                  disabled={busy !== null}
+                  onClick={() => openDialog(platform)}
+                >
+                  <Link2 className="h-3.5 w-3.5" /> Connect {meta.label}
+                </Button>
+              </div>
+            </Panel>
+          );
+        })}
+      </div>
+
+      <Panel>
+        <PanelHeader
+          title="Media delivery"
+          subtitle="Publishing uses an expiring, reachability-checked URL (SRS §3.2)"
+          action={
+            isAdmin ? (
+              <Button variant="ghost" size="sm" onClick={() => setDeliveryOpen((open) => !open)}>
+                {deliveryOpen ? 'Close' : 'Change'}
+              </Button>
+            ) : undefined
+          }
+        />
+        <div className="space-y-3 px-4 py-3">
+          {delivery ? (
+            <div className="text-[11px] text-muted">
+              Current mode: <span className="font-medium text-body">{delivery.mode}</span> ·{' '}
+              {delivery.ready ? (
+                <span className="text-success">ready</span>
+              ) : (
+                <span className="text-warning">not ready</span>
+              )}
+              {delivery.reachabilityVerifiedAt ? (
+                <> · reachability verified {relative(delivery.reachabilityVerifiedAt)}</>
               ) : null}
-            </tbody>
-          </table>
+              <span className="block pt-1">{delivery.detail}</span>
+            </div>
+          ) : (
+            <p className="text-[11px] text-muted">Loading media-delivery configuration…</p>
+          )}
+
+          {!isAdmin ? (
+            <p className="text-[11px] text-muted">
+              Only workspace administrators can change the media-delivery mode.
+            </p>
+          ) : deliveryOpen ? (
+            <>
+              <div className="space-y-2">
+                {DELIVERY_MODES.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setMode(option.id)}
+                    className={`flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition ${
+                      mode === option.id
+                        ? 'border-primary/60 bg-primary/10'
+                        : 'border-line bg-panel2 hover:border-primary/40'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border ${
+                        mode === option.id ? 'border-primary' : 'border-line'
+                      }`}
+                    >
+                      {mode === option.id ? (
+                        <span className="h-2 w-2 rounded-full bg-primary" />
+                      ) : null}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold">{option.label}</span>
+                      <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
+                        {option.body}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Public base URL" hint="Required for direct public HTTPS delivery">
+                  <Input
+                    value={publicBaseUrl}
+                    placeholder="https://media.example.com"
+                    onChange={(event) => setPublicBaseUrl(event.target.value)}
+                  />
+                </Field>
+                <Field label="Signed URL lifetime (seconds)" hint="60 – 86400">
+                  <Input
+                    value={ttl}
+                    inputMode="numeric"
+                    onChange={(event) => setTtl(event.target.value)}
+                  />
+                </Field>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => void saveDelivery()}
+              >
+                Save media delivery
+              </Button>
+            </>
+          ) : null}
         </div>
       </Panel>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Panel>
-          <PanelHeader
-            title="Media delivery"
-            subtitle="A locally stored file cannot be fetched by Meta or YouTube, so every publish uses an expiring validated URL (SRS §3.2)"
-          />
-          <div className="space-y-3 px-4 py-4">
-            {delivery ? (
-              <div className="text-[11px] text-muted">
-                Current mode: <span className="font-medium text-body">{delivery.mode}</span> ·{' '}
-                {delivery.ready ? (
-                  <span className="text-success">ready</span>
-                ) : (
-                  <span className="text-warning">not ready</span>
-                )}
-                {delivery.reachabilityVerifiedAt ? (
-                  <> · reachability verified {relative(delivery.reachabilityVerifiedAt)}</>
-                ) : null}
-                <span className="block pt-1">{delivery.detail}</span>
-              </div>
-            ) : (
-              <p className="text-[11px] text-muted">Loading media-delivery configuration…</p>
-            )}
-
-            {isAdmin ? (
-              <>
-                <div className="space-y-2">
-                  {DELIVERY_MODES.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      onClick={() => setMode(option.id)}
-                      className={`flex w-full items-start gap-3 rounded-lg border px-3 py-2.5 text-left transition ${
-                        mode === option.id
-                          ? 'border-primary/60 bg-primary/10'
-                          : 'border-line bg-panel2 hover:border-primary/40'
-                      }`}
-                    >
-                      <span
-                        className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border ${
-                          mode === option.id ? 'border-primary' : 'border-line'
-                        }`}
-                      >
-                        {mode === option.id ? (
-                          <span className="h-2 w-2 rounded-full bg-primary" />
-                        ) : null}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-xs font-semibold">{option.label}</span>
-                        <span className="mt-0.5 block text-[11px] leading-relaxed text-muted">
-                          {option.body}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Public base URL" hint="Required for direct public HTTPS delivery">
-                    <Input
-                      value={publicBaseUrl}
-                      placeholder="https://media.example.com"
-                      onChange={(event) => setPublicBaseUrl(event.target.value)}
-                    />
-                  </Field>
-                  <Field label="Signed URL lifetime (seconds)" hint="60 – 86400">
-                    <Input
-                      value={ttl}
-                      inputMode="numeric"
-                      onChange={(event) => setTtl(event.target.value)}
-                    />
-                  </Field>
-                </div>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={busy !== null}
-                  onClick={() => void saveDelivery()}
-                >
-                  Save media delivery
-                </Button>
-              </>
-            ) : (
-              <p className="text-[11px] text-muted">
-                Only workspace administrators can change the media-delivery mode.
-              </p>
-            )}
-          </div>
-        </Panel>
-
-        <Panel>
-          <PanelHeader
-            title="Publishing readiness"
-            subtitle="A destination is ready when at least one account is authorized; publishing also respects approval and budget gates"
-          />
-          <div className="divide-y divide-line/70">
-            {PLATFORM_ORDER.map((platform) => {
-              const meta = PLATFORM_META[platform];
-              const list = accounts.filter((account) => account.platform === platform);
-              const live = list.filter((account) => account.authorizationStatus === 'CONNECTED');
-              const state =
-                live.length > 0 ? 'READY' : list.length > 0 ? 'ACTION_NEEDED' : 'NOT_CONNECTED';
-              return (
-                <div key={platform} className="flex items-center gap-3 px-4 py-3">
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ background: meta.accent }}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-medium">{meta.label}</div>
-                    <div className="text-[11px] text-muted">
-                      {state === 'READY'
-                        ? `${live.length} authorized account${live.length > 1 ? 's' : ''} · ${meta.capabilities.reels}`
-                        : state === 'ACTION_NEEDED'
-                          ? 'reconnect the account to resume publishing'
-                          : 'no account connected yet'}
-                    </div>
-                  </div>
-                  <Badge
-                    tone={state === 'READY' ? 'success' : state === 'ACTION_NEEDED' ? 'danger' : 'neutral'}
-                  >
-                    {state === 'READY'
-                      ? 'Ready'
-                      : state === 'ACTION_NEEDED'
-                        ? 'Action needed'
-                        : 'Not connected'}
-                  </Badge>
-                </div>
-              );
-            })}
-          </div>
-        </Panel>
-      </div>
+      <ConnectDialog
+        key={dialogPlatform}
+        open={dialogOpen}
+        platform={dialogPlatform}
+        platforms={platforms}
+        isAdmin={isAdmin}
+        busy={dialogBusy}
+        error={dialogError}
+        readinessError={readinessError}
+        onSelectPlatform={(next) => {
+          setDialogPlatform(next);
+          setDialogError(null);
+        }}
+        onSubmit={(credentials) => void startConnect(credentials)}
+        onClose={() => {
+          setDialogOpen(false);
+          setDialogError(null);
+        }}
+      />
     </div>
   );
 }
-
-

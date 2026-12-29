@@ -32,6 +32,7 @@ import type {
   ProviderModelDto,
   RegenerateMediaRequest,
   RegisterProviderRequest,
+  RegisterRequest,
   RenderVideoRequest,
   ReorderScenesRequest,
   SaveVersionRequest,
@@ -79,7 +80,10 @@ import type {
   ReconciliationEntryDto,
   ReschedulePublishingRequest,
   SocialAccountDto,
+  SocialOAuthAppDto,
+  SaveSocialOAuthAppRequest,
   SocialPlatformDto,
+  SocialPlatformReadinessDto,
   SystemSettingsDto,
   UpdateMediaDeliveryRequest,
   UsageRecordPageDto,
@@ -188,6 +192,15 @@ export class YippiloHttpClient {
 
   logout(): Promise<void> {
     return this.request<void>('/api/v1/auth/logout', { method: 'POST' });
+  }
+
+  /**
+   * Controlled registration (FR-AUTH-001). The backend answers 201 with the created user and no
+   * session, 403 `REGISTRATION_DISABLED` unless registration is enabled, and 409
+   * `EMAIL_ALREADY_EXISTS` for a duplicate address — callers sign in afterwards via `login`.
+   */
+  register(body: RegisterRequest): Promise<UserDto> {
+    return this.request<UserDto>('/api/v1/auth/register', { method: 'POST', body });
   }
 
   me(): Promise<UserDto> {
@@ -566,6 +579,33 @@ export class YippiloHttpClient {
     return this.request<SocialAccountDto[]>('/api/v1/social/accounts');
   }
 
+  /** Per-platform OAuth readiness (developer app configured + scopes) for the connect onboarding. */
+  listSocialPlatforms(): Promise<SocialPlatformReadinessDto[]> {
+    return this.request<SocialPlatformReadinessDto[]>('/api/v1/social/platforms');
+  }
+
+  /** Platform OAuth app settings, masked (ADMIN). One Google/Meta app serves every workspace. */
+  listSocialOAuthApps(): Promise<SocialOAuthAppDto[]> {
+    return this.request<SocialOAuthAppDto[]>('/api/v1/social/oauth-apps');
+  }
+
+  /** Stores the platform-wide OAuth app credentials once; the secret is write-only (ADMIN). */
+  saveSocialOAuthApp(
+    provider: 'google' | 'meta',
+    body: SaveSocialOAuthAppRequest,
+  ): Promise<SocialOAuthAppDto> {
+    return this.request<SocialOAuthAppDto>(`/api/v1/social/oauth-apps/${provider}`, {
+      method: 'PUT',
+      body,
+    });
+  }
+
+  clearSocialOAuthApp(provider: 'google' | 'meta'): Promise<SocialOAuthAppDto[]> {
+    return this.request<SocialOAuthAppDto[]>(`/api/v1/social/oauth-apps/${provider}`, {
+      method: 'DELETE',
+    });
+  }
+
   /** Starts the OAuth redirect; the caller navigates to `authorizationUrl` (state/PKCE issued). */
   startSocialConnect(
     platform: SocialPlatformDto,
@@ -839,9 +879,9 @@ export class YippiloHttpClient {
 
     if (!response.ok) {
       const error = await toApiError(response);
-      // A 401 on an authenticated operation means the session is gone or expired. A 401 from the
-      // login endpoint is an invalid-credentials answer and must stay on the login form.
-      if (error.status === 401 && !path.startsWith('/api/v1/auth/login')) {
+      // A 401 on an authenticated operation means the session is gone or expired. A 401 from a
+      // public auth endpoint (login, register, …) is an endpoint answer and must stay on the form.
+      if (error.status === 401 && !path.startsWith('/api/v1/auth/')) {
         notifyUnauthorized();
       }
       throw error;

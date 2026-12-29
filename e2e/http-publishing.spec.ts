@@ -252,7 +252,11 @@ test.describe('@phase-7 @http-phase7 HTTP social publishing flows', () => {
       { timeout: 15_000 },
     );
 
+    // Onboarding: select the destination, review the requested permissions, then approve on the
+    // stub provider consent screen.
     await page.getByRole('button', { name: 'Connect YouTube' }).click();
+    await expect(page.getByText('Permissions requested')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue with Google' }).click();
     await expect(page.getByRole('status')).toContainText(
       'is connected and its tokens are stored encrypted',
       { timeout: 30_000 },
