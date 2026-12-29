@@ -19,6 +19,9 @@ const HttpMediaScreen = lazy(() =>
 const HttpVideosScreen = lazy(() =>
   import('./http-videos').then((module) => ({ default: module.HttpVideosScreen })),
 );
+const VideoJourney = lazy(() =>
+  import('./video-journey').then((module) => ({ default: module.VideoJourney })),
+);
 const HttpEditorScreen = lazy(() =>
   import('./http-editor').then((module) => ({ default: module.HttpEditorScreen })),
 );
@@ -94,6 +97,11 @@ function VideosRoute() {
   );
 }
 
+function JourneyRoute() {
+  const { activeWorkspaceId } = useHttpWorkspace();
+  return <VideoJourney key={activeWorkspaceId ?? 'no-workspace'} workspaceId={activeWorkspaceId} />;
+}
+
 function EditorRoute() {
   const { activeWorkspaceId } = useHttpWorkspace();
   return <HttpEditorScreen key={activeWorkspaceId ?? 'no-workspace'} />;
@@ -157,6 +165,7 @@ export function HttpRoutes() {
         <Route path="/scripts" element={<ScriptsRoute />} />
         <Route path="/media" element={<MediaRoute />} />
         <Route path="/videos" element={<VideosRoute />} />
+        <Route path="/journey" element={<JourneyRoute />} />
         <Route path="/editor" element={<EditorRoute />} />
         <Route path="/platforms" element={<PlatformsRoute />} />
         <Route path="/calendar" element={<PublishingRoute />} />

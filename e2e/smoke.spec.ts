@@ -23,6 +23,28 @@ test.describe('@phase-1 prototype startup smoke', () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  test('creates a new account from the sign-in screen and lands in the workspace', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Create an account' }).click();
+    await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+
+    const suffix = Date.now();
+    await page.getByLabel('Display name').fill('E2E Creator');
+    await page.getByLabel('Email', { exact: true }).fill(`e2e.creator.${suffix}@yippilo.local`);
+
+    // Client-side validation mirrors the backend policy before any request is sent.
+    await page.getByLabel('Password', { exact: true }).fill('short');
+    await page.getByLabel('Confirm password').fill('short');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('alert')).toHaveText('Password must be at least 10 characters.');
+
+    await page.getByLabel('Password', { exact: true }).fill('e2e-long-enough-password');
+    await page.getByLabel('Confirm password').fill('e2e-long-enough-password');
+    await page.getByRole('button', { name: 'Create account' }).click();
+
+    await expect(page.getByRole('heading', { name: /welcome back, E2E Creator/i })).toBeVisible({ timeout: 15000 });
+  });
+
   test('navigates to the provider hub and renders provider cards', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /sign in/i }).click();

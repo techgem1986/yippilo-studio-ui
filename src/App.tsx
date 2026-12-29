@@ -19,9 +19,10 @@ const ScriptsScreen = lazy(() => import('@/screens/scripts').then((module) => ({
 const SeriesScreen = lazy(() => import('@/screens/series').then((module) => ({ default: module.SeriesScreen })));
 const SettingsScreen = lazy(() => import('@/screens/settings').then((module) => ({ default: module.SettingsScreen })));
 const VideosScreen = lazy(() => import('@/screens/videos').then((module) => ({ default: module.VideosScreen })));
+const VideoJourney = lazy(() => import('@/screens/video-journey').then((module) => ({ default: module.VideoJourney })));
 
 export default function App() {
-  const { isAuthed } = useApp();
+  const { isAuthed, db } = useApp();
 
   if (!isAuthed) {
     return (
@@ -48,6 +49,7 @@ export default function App() {
               <Route path="/series" element={<SeriesScreen />} />
               <Route path="/scripts" element={<ScriptsScreen />} />
               <Route path="/videos" element={<VideosScreen />} />
+              <Route path="/journey" element={<VideoJourney key={db.activeWorkspaceId} workspaceId={db.activeWorkspaceId} />} />
               <Route path="/editor" element={<EditorScreen />} />
               <Route path="/platforms" element={<PlatformsScreen />} />
               <Route path="/calendar" element={<CalendarScreen />} />

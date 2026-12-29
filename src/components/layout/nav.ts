@@ -11,6 +11,7 @@ import {
   Receipt,
   Settings as SettingsIcon,
   Share2,
+  Sparkles,
   Workflow,
 } from 'lucide-react';
 import { apiMode } from '@/api/transport';
@@ -30,6 +31,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: 'Studio',
     items: [
+      { to: '/journey', label: 'Create a video', icon: Sparkles },
       { to: '/series', label: 'Series', icon: Layers },
       { to: '/scripts', label: 'Script Studio', icon: PenLine },
       { to: '/media', label: 'Media library', icon: Images, httpOnly: true },
@@ -62,6 +64,7 @@ export const TITLES: Record<string, string> = {
   '/scripts': 'Script Studio',
   '/media': 'Media library',
   '/videos': 'Video library',
+  '/journey': 'Create a video',
   '/editor': 'Video Editor',
   '/platforms': 'Social accounts',
   '/calendar': 'Publishing Calendar',

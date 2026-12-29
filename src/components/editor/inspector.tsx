@@ -119,7 +119,8 @@ export function Inspector({ video, scene }: { video: VideoProject; scene: VideoS
             </div>
 
             <div className="rounded-lg border border-line bg-panel2 p-3 text-[11px] leading-relaxed text-muted">
-              FFmpeg mixes narration at 0 dB and ducks the music bed by −12 dB under speech during render.
+              FFmpeg mixes narration at full level, ducks the music bed under speech with a sidechain
+              compressor and normalises the final mix to −14 LUFS during render.
             </div>
           </div>
         ) : null}
@@ -132,7 +133,7 @@ export function Inspector({ video, scene }: { video: VideoProject; scene: VideoS
                 value={video.subtitleStyle}
                 onChange={(e) => act('substyle', () => api.videos.updateSettings(video.id, { subtitleStyle: e.target.value as VideoProject['subtitleStyle'] }))}
               >
-                <option value="CAPTION_BLOCK">Caption block (2 lines)</option>
+                <option value="CAPTION_BLOCK">Caption block (timed cues, 3 lines max)</option>
                 <option value="WORD_BY_WORD">Word by word (karaoke)</option>
               </Select>
             </Field>

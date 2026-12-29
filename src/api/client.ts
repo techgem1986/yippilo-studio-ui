@@ -10,6 +10,7 @@ import type {
   Database,
   Job,
   JobType,
+  MediaAsset,
   Platform,
   Provider,
   ProviderModel,
@@ -18,6 +19,7 @@ import type {
   Series,
   TaskType,
   Topic,
+  User,
   VideoProject,
   VideoScene,
 } from '@/data/types';
@@ -58,11 +60,53 @@ const maskSecret = (secret: string) => (secret.length <= 6 ? '••••••
 /* §7.1 authentication + workspace                                     */
 /* ------------------------------------------------------------------ */
 
+/** Local demo password for the seeded single-user account (mock transport only). */
+const DEMO_PASSWORD = 'yippilo';
+const MIN_PASSWORD_LENGTH = 10;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const normaliseEmail = (email: string) => email.trim().toLowerCase();
+
+/** The seeded local admin identity; it stays valid even after a mock account signs in. */
+const seededAdmin: User = { ...db.user };
+
+/** Accounts created through the mock sign-up flow (in-memory, this browser session only). */
+const demoAccounts = new Map<string, User & { password: string }>();
+
 export const auth = {
   async login(email: string, password: string): Promise<void> {
     await sleep(320);
-    if (email.trim().toLowerCase() !== db.user.email) throw new Error(`Unknown local account. Use ${db.user.email}`);
-    if (password !== 'yippilo') throw new Error('Incorrect password. Local demo password is “yippilo”.');
+    const account = demoAccounts.get(normaliseEmail(email));
+    if (account) {
+      if (account.password !== password) throw new Error('Incorrect password.');
+      db.user = { id: account.id, email: account.email, displayName: account.displayName, role: 'MEMBER' };
+      return;
+    }
+    if (normaliseEmail(email) !== seededAdmin.email) throw new Error(`Unknown local account. Use ${seededAdmin.email}`);
+    if (password !== DEMO_PASSWORD) throw new Error('Incorrect password. Local demo password is “yippilo”.');
+    db.user = { ...seededAdmin };
+  },
+
+  /**
+   * POST /api/v1/auth/register — controlled registration. The mock mirrors the backend rules
+   * (display name required, valid email, password ≥ 10 characters, unique address) and keeps the
+   * account in memory for this browser session only.
+   */
+  async register(email: string, password: string, displayName: string): Promise<User> {
+    await sleep(380);
+    const name = displayName.trim();
+    if (!name) throw new Error('Display name is required.');
+    const normalised = normaliseEmail(email);
+    if (!EMAIL_PATTERN.test(normalised)) throw new Error('Enter a valid email address.');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+    }
+    if (normalised === seededAdmin.email || demoAccounts.has(normalised)) {
+      throw new Error('That email address is already registered.');
+    }
+    const account: User = { id: nextId('u'), email: normalised, displayName: name, role: 'MEMBER' };
+    demoAccounts.set(normalised, { ...account, password });
+    pushActivity('SECURITY', `Account registered · ${normalised}`);
+    return account;
   },
 };
 
@@ -453,7 +497,7 @@ const ASSET_GRADIENTS = Object.values(GRADIENTS);
 
 export const media = {
   /** POST /media/images/generate */
-  async generateImage(seriesId: string, prompt: string): Promise<void> {
+  async generateImage(seriesId: string, prompt: string): Promise<MediaAsset> {
     await sleep(950);
     const series = db.series.find((s) => s.id === seriesId);
     const mapping = db.taskMappings.find((m) => m.task === 'IMAGE_GENERATION');
@@ -481,6 +525,36 @@ export const media = {
     ];
     enqueue('IMAGE_GENERATION', 'image-generation', asset.id, `Generated image ${asset.label}`, 'SUCCEEDED');
     pushActivity('MEDIA', `Image generated · ${asset.label}`);
+    return asset;
+  },
+
+  async generateVideoClip(seriesId: string, prompt: string, durationSeconds: number): Promise<MediaAsset> {
+    await sleep(950);
+    const series = db.series.find((item) => item.id === seriesId);
+    const mapping = db.taskMappings.find((item) => item.task === 'VIDEO_GENERATION');
+    const model = db.models.find((item) => item.id === mapping?.modelId);
+    if (!mapping?.providerId || !model || model.providerId !== mapping.providerId) {
+      throw new Error('Configure a video generation model before creating clips.');
+    }
+    const asset: MediaAsset = {
+      id: nextId('a'),
+      workspaceId: db.activeWorkspaceId,
+      kind: 'VIDEO_CLIP',
+      label: prompt.slice(0, 28) || 'Generated clip',
+      prompt,
+      providerId: mapping.providerId,
+      modelId: model.id,
+      source: 'AI',
+      costUsd: 0,
+      durationSeconds,
+      createdAt: nowIso(),
+      gradient: ASSET_GRADIENTS[rnd(0, ASSET_GRADIENTS.length - 1)],
+      provenance: `Simulated video clip · ${model.displayName} · ${series?.visualStyle ?? 'style'}`,
+    };
+    db.assets = [asset, ...db.assets];
+    enqueue('VIDEO_CLIP_GENERATION', 'video-generation', asset.id, `Simulated video clip ${asset.label}`, 'SUCCEEDED');
+    pushActivity('MEDIA', `Video clip simulated · ${asset.label}`);
+    return asset;
   },
 };
 
@@ -492,23 +566,23 @@ const totalDuration = (v: VideoProject) => v.scenes.reduce((sum, s) => sum + s.d
 
 export const videos = {
   /** POST /videos — create a project from an approved script */
-  async createFromScript(scriptId: string): Promise<VideoProject> {
+  async createFromScript(scriptId: string, options?: { assignExistingAssets?: boolean }): Promise<VideoProject> {
     await sleep(700);
     const script = db.scripts.find((s) => s.id === scriptId);
     if (!script) throw new Error('Script not found');
     if (script.status !== 'APPROVED') throw new Error('Approve the script before creating a video project');
     const series = db.series.find((s) => s.id === script.seriesId);
     const pool = db.assets.filter((a) => a.kind === 'IMAGE' || a.kind === 'VIDEO_CLIP');
-    if (pool.length === 0) throw new Error('Generate or upload a visual asset before creating a video project');
+    if (pool.length === 0 && options?.assignExistingAssets !== false) throw new Error('Generate or upload a visual asset before creating a video project');
     const id = nextId('vid');
     const scenes: VideoScene[] = script.scenes.map((sc, i) => {
-      const asset = pool[i % pool.length];
+      const asset = options?.assignExistingAssets === false ? undefined : pool[i % pool.length];
       return {
         id: `${id}-sc${i + 1}`,
         sceneNumber: i + 1,
         durationSeconds: sc.durationSeconds,
-        visualType: asset.kind === 'VIDEO_CLIP' ? 'VIDEO' : 'IMAGE',
-        assetId: asset.id,
+        visualType: asset?.kind === 'VIDEO_CLIP' ? 'VIDEO' : 'IMAGE',
+        assetId: asset?.id ?? '',
         motionEffect: i % 2 === 0 ? 'SLOW_ZOOM_IN' : 'PAN_LEFT',
         transition: i === 0 ? 'CUT' : i % 2 === 0 ? 'FADE' : 'CUT',
         narration: sc.narration,
@@ -835,6 +909,7 @@ export const settings = {
   /** FR-WS-005 — reset the demo workspace */
   async resetWorkspace(): Promise<void> {
     await sleep(600);
+    demoAccounts.clear();
     db = buildSeedDatabase();
   },
 };

@@ -125,6 +125,7 @@ export function HttpVideosScreen({
           renders with history and retry
         </p>
       </div>
+      <Link to="/journey" className="inline-flex h-9 items-center rounded-lg bg-primary px-3.5 text-sm font-medium text-white">Start guided journey</Link>
     </div>
   );
 

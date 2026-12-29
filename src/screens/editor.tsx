@@ -73,6 +73,7 @@ export function EditorScreen() {
           </div>
         </div>
         <Badge tone={video.productionStatus === 'READY' ? 'success' : video.productionStatus === 'FAILED' ? 'danger' : 'primary'}>{video.productionStatus}</Badge>
+        {params.get('journey') === '1' ? <Link className="text-sm text-primary underline" to={`/journey?video=${encodeURIComponent(video.id)}&visuals=${params.get('visuals') === 'VIDEO_CLIP' ? 'VIDEO_CLIP' : 'IMAGE'}`}>Return to journey</Link> : null}
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[248px_minmax(0,1fr)_320px]">

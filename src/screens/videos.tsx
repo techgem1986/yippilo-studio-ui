@@ -25,11 +25,10 @@ export function VideosScreen() {
           <h1 className="text-xl font-semibold tracking-tight">Video library</h1>
           <p className="mt-1 text-xs text-muted">{db.videos.length} projects · every project stores its scene manifest as JSONB (§6.2)</p>
         </div>
-        <Link to="/scripts">
-          <Button variant="primary">
-            <Plus className="h-4 w-4" /> New video from script
-          </Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/scripts"><Button><Plus className="h-4 w-4" /> New video from script</Button></Link>
+          <Link to="/journey"><Button variant="primary">Start guided journey</Button></Link>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">

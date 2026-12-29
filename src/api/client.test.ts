@@ -40,11 +40,46 @@ afterEach(() => {
 describe('auth', () => {
   it('accepts the seeded local admin account', async () => {
     await expect(settle(api.auth.login('admin@yippilo.local', 'yippilo'))).resolves.toBeUndefined();
+    expect(snapshot().user).toMatchObject({ email: 'admin@yippilo.local', role: 'ADMIN' });
   });
 
   it('rejects an unknown account and a wrong password', async () => {
     await expectFailure(api.auth.login('someone@else.test', 'yippilo'), /Unknown local account/);
     await expectFailure(api.auth.login('admin@yippilo.local', 'nope'), /Incorrect password/);
+  });
+
+  it('registers a new account and then signs in with it (FR-AUTH-001)', async () => {
+    const created = await settle(api.auth.register('new.creator@yippilo.test', 'long-enough-password', 'New Creator'));
+
+    expect(created).toMatchObject({ email: 'new.creator@yippilo.test', displayName: 'New Creator', role: 'MEMBER' });
+    await expect(settle(api.auth.login('new.creator@yippilo.test', 'long-enough-password'))).resolves.toBeUndefined();
+    expect(snapshot().user).toMatchObject({ email: 'new.creator@yippilo.test', displayName: 'New Creator' });
+    expect(snapshot().activity[0].message).toContain('Account registered');
+  });
+
+  it('applies the backend registration rules to the mock transport', async () => {
+    await expectFailure(api.auth.register('weak@yippilo.test', 'short', 'Weak'), /at least 10 characters/);
+    await expectFailure(api.auth.register('not-an-email', 'long-enough-password', 'Nobody'), /valid email address/);
+    await expectFailure(api.auth.register('named@yippilo.test', 'long-enough-password', '   '), /Display name is required/);
+
+    await settle(api.auth.register('dupe@yippilo.test', 'long-enough-password', 'First'));
+    await expectFailure(
+      api.auth.register('Dupe@Yippilo.test', 'long-enough-password', 'Second'),
+      /already registered/,
+    );
+    await expectFailure(
+      api.auth.register('admin@yippilo.local', 'long-enough-password', 'Seeded clone'),
+      /already registered/,
+    );
+  });
+
+  it('keeps the seeded admin usable after a registered account signs in', async () => {
+    await settle(api.auth.register('second@yippilo.test', 'long-enough-password', 'Second'));
+    await settle(api.auth.login('second@yippilo.test', 'long-enough-password'));
+    expect(snapshot().user.email).toBe('second@yippilo.test');
+
+    await expect(settle(api.auth.login('admin@yippilo.local', 'yippilo'))).resolves.toBeUndefined();
+    expect(snapshot().user).toMatchObject({ email: 'admin@yippilo.local', role: 'ADMIN' });
   });
 });
 

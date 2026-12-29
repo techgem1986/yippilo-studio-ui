@@ -250,7 +250,7 @@ export function HttpSettingsScreen() {
             )}
 
             <div className="border-t border-line pt-4">
-              <form onSubmit={handleCreateWorkspace} className="flex flex-wrap items-end gap-3">
+              <form onSubmit={handleCreateWorkspace} className="flex flex-wrap items-start gap-3">
                 <div className="min-w-[220px] flex-1">
                   <Field
                     label="New workspace name"
@@ -264,9 +264,15 @@ export function HttpSettingsScreen() {
                     />
                   </Field>
                 </div>
-                <Button type="submit" disabled={busyAction === 'create' || !newWorkspaceName.trim()}>
-                  {busyAction === 'create' ? 'Creating…' : 'Create workspace'}
-                </Button>
+                <div className="flex flex-col">
+                  {/* Mirrors the Field's label box so the button lines up with the input, not the hint. */}
+                  <span aria-hidden="true" className="label-caps mb-1.5 block select-none invisible">
+                    New workspace name
+                  </span>
+                  <Button type="submit" disabled={busyAction === 'create' || !newWorkspaceName.trim()}>
+                    {busyAction === 'create' ? 'Creating…' : 'Create workspace'}
+                  </Button>
+                </div>
               </form>
             </div>
           </div>

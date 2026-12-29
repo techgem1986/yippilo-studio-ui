@@ -387,6 +387,7 @@ export function HttpEditorScreen() {
             {project.productionStatus}
           </Badge>
         ) : null}
+        {project && params.get('journey') === '1' ? <Link className="text-sm text-primary underline" to={`/journey?video=${encodeURIComponent(project.id)}&visuals=${params.get('visuals') === 'VIDEO_CLIP' ? 'VIDEO_CLIP' : 'IMAGE'}`}>Return to journey</Link> : null}
       </div>
 
       {error ? (

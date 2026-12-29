@@ -7,10 +7,11 @@ contract, plus an explicit **HTTP transport boundary** that talks to the Spring 
 (`yippilo-studio-service`) with cookie sessions and CSRF protection.
 
 > **Status:** all 13 screen states (login + 12 authenticated routes) are implemented against the
-> mock transport. HTTP mode (`VITE_API_MODE=http`) covers the complete Phase 2 identity/workspace
-> slice — login/session, expired-session handling, workspace selector & settings, members/projects
-> and profile/preferences — backed by the Spring Boot API and covered by Playwright flows.
-> Remaining feature screens migrate in their backend phases. The toolchain is on Node 26.15.1 LTS,
+> mock transport, with self-service account creation (`POST /api/v1/auth/register`) available from
+> the sign-in screen. HTTP mode (`VITE_API_MODE=http`) covers the complete Phase 2 identity/workspace
+> slice — login/session, account creation, expired-session handling, workspace selector & settings,
+> members/projects and profile/preferences — backed by the Spring Boot API and covered by Playwright
+> flows. Remaining feature screens migrate in their backend phases. The toolchain is on Node 26.15.1 LTS,
 > pnpm 12.30.1, React 19.3.1, Vite 8.4.6, TypeScript 7.1.2 and Tailwind CSS 4.3.5. See
 > [Current status](#current-status) and the [Roadmap](#roadmap).
 
@@ -37,9 +38,9 @@ contract, plus an explicit **HTTP transport boundary** that talks to the Spring 
 
 ### Implemented
 
-- **13 screen states** — login plus 12 authenticated routes (dashboard, series, scripts, videos,
-  editor, social accounts, publishing calendar, automation, AI provider hub, billing, analytics,
-  settings), route-level code splitting and a persistent dark/light theme.
+- **13 screen states** — login (with an account-creation switch) plus 12 authenticated routes (dashboard,
+  series, scripts, videos, editor, social accounts, publishing calendar, automation, AI provider hub,
+  billing, analytics, settings), route-level code splitting and a persistent dark/light theme.
 - **Typed mock transport** (`src/api/client.ts`) covering the SRS §7 `/api/v1` surface: auth,
   workspace, providers/credentials/models/task routing, series/topics/scripts, media, videos and
   scene manifests, social accounts, publishing jobs, settings, notifications, and a simulated job
@@ -53,9 +54,9 @@ contract, plus an explicit **HTTP transport boundary** that talks to the Spring 
   database-backed cookie, login/logout, explicit expired-session notice, workspace selector with
   persisted selection, workspace settings (ADMIN), member/project lists, workspace creation, and
   profile/preferences editing (FR-AUTH-004, FR-WS-001…004).
-- **Tests** — 55 Vitest unit/component tests across 6 files, plus a Playwright 1.66.1 browser suite
-  (`e2e/smoke.spec.ts`, `e2e/http-connectivity.spec.ts`, `e2e/http-workspace-profile.spec.ts`)
-  with `@phase-N` tags and live-stack `@http-phase2` flows.
+- **Tests** — 126 Vitest unit/component tests across 17 files, plus a Playwright 1.66.1 browser suite
+  (`e2e/smoke.spec.ts`, `e2e/http-connectivity.spec.ts`, `e2e/http-workspace-profile.spec.ts`,
+  `e2e/http-signup.spec.ts`) with `@phase-N` tags and live-stack `@http-phase2` flows.
 - **Toolchain upgrade complete** — Node 26.15.1 LTS (`.nvmrc`), pnpm 12.30.1, React 19.3.1,
   Vite 8.4.6, TypeScript 7.1.2 (TS 6 API side-by-side alias for typescript-eslint), Tailwind CSS
   4.3.5 (`@tailwindcss/vite`), Tailwind Merge 3.7.3, lucide-react 1.96.0.
@@ -76,7 +77,8 @@ implements each screen's actions end-to-end so every flow can be exercised local
 
 | Route | Screen | Highlights | SRS mapping |
 |---|---|---|---|
-| `/` (signed out) | Login | Local admin sign-in; in HTTP mode posts to `/api/v1/auth/login` and restores the cookie session; in mock mode uses the pre-filled local account | FR-AUTH-003 |
+| `/` (signed out) | Login | Local admin sign-in; in HTTP mode posts to `/api/v1/auth/login` and restores the cookie session; in mock mode uses the pre-filled local account; links to the create-account form | FR-AUTH-003 |
+| `/` (signed out) | Create account | New-user signup: display name, email, password + confirmation with inline validation matching the backend policy; posts to `/api/v1/auth/register` and then signs the new account in with `/api/v1/auth/login`. Controlled registration — the backend answers `403 REGISTRATION_DISABLED` unless `YIPPILO_ALLOW_REGISTRATION=true`, and the UI shows that problem (code + request id) on the form | FR-AUTH-001 |
 | `/` (signed in) | Dashboard | KPI tiles, video queue, publishing calendar preview, provider health, AI expenditure, recent activity | §8.1 |
 | `/series` | Content Series Studio | Series list and 4-step create wizard (niche, language, tone, audience, duration, **16 named image styles**, narration voice, schedule, approval mode, budget), per-series automation toggle | §8.3, FR-CONT-001…012 |
 | `/scripts` | Script Studio | Topic generation with dedupe, script generation, live word count and 150 wpm narration estimate, `[SCENE n]` breakdown, AI rewrite, hook generation, version snapshots, approve/reject, "create video project" | §8.4, FR-CONT-006…011 |
@@ -172,6 +174,7 @@ yippilo-studio-ui/
     │   ├── ui.tsx                    # Button, Panel, Badge, Tabs, Modal, Drawer, Switch…
     │   ├── charts.tsx                # hand-rolled SVG line chart, bar list, ring
     │   ├── layout/                   # app-shell, sidebar, topbar, ⌘K command palette, nav
+    │   ├── auth/                     # shared brand panel for the sign-in / create-account screens
     │   ├── calendar/                 # month grid, job lists, job drawer
     │   ├── editor/                   # inspector, timeline, render card, publish modal
     │   ├── platforms/                # OAuth consent/connect modal
@@ -226,18 +229,23 @@ src/api/transport.ts
     than a generic failure.
   - `notMigrated(operation)` throws `HttpTransportError` — used to make missing HTTP operations
     explicit instead of silently returning mock data.
-  - Implemented operations today: `systemInfo`, `session`, `login`, `logout`, `me`,
-    `listWorkspaces`, `updateWorkspace`, plus the generic `request<T>()` helper.
+  - Implemented operations today: `systemInfo`, `session`, `login`, `register`, `logout`, `me`,
+    `listWorkspaces`, `updateWorkspace`, plus the generic `request<T>()` helper. A `401` from a
+    public `/api/v1/auth/*` endpoint (failed login, refused registration) never triggers the
+    expired-session listener — only authenticated operations do.
 - **`src/store/app-store.tsx`** — in HTTP mode it restores the session from the cookie on mount,
-  performs login/logout over HTTP, and disables the mock job ticker. `App.tsx` renders the login
-  screen when signed out and, in HTTP mode, the `HttpModeScreen` after sign-in rather than any
-  mock-backed screen.
+  performs login/logout over HTTP, and disables the mock job ticker. `register(input)` posts
+  `POST /api/v1/auth/register` (in mock mode `api.auth.register`) and then signs the new account in
+  through the same login path, because registration returns the created user without a session.
+  `App.tsx` renders the login screen when signed out and, in HTTP mode, the `HttpModeScreen` after
+  sign-in rather than any mock-backed screen.
 
 ## Mock mode vs HTTP mode
 
 | Capability | `VITE_API_MODE=mock` (default) | `VITE_API_MODE=http` |
 |---|---|---|
 | Sign in / sign out | Local demo account (`admin@yippilo.local` / `yippilo`) checked in memory; auth flag stored in `sessionStorage` | `POST /api/v1/auth/login` with CSRF header; HttpOnly `YIPPILO_SESSION` cookie; session restored via `GET /api/v1/auth/session` on load; logout invalidates server side |
+| Create account | `api.auth.register` enforces the backend rules (display name required, valid email, password ≥ 10 characters, unique address) and keeps the account in memory for the session; sign-up then signs in | `POST /api/v1/auth/register` (CSRF header, `201` + created user, no session) followed by `POST /api/v1/auth/login`; `403 REGISTRATION_DISABLED` / `409 EMAIL_ALREADY_EXISTS` / `400 WEAK_PASSWORD` surface on the form as problem details |
 | Expired session | Not applicable | Any authenticated call returning `401` triggers the store's unauthorized handler → returns to login with an explicit "session expired" notice; re-login works |
 | Workspace selector | Mock snapshot workspaces (`api.workspace.setActive`) | `GET /api/v1/workspaces`; selection persisted in `localStorage`, validated against memberships and restored on reload (FR-WS-001…004) |
 | Workspace settings | Mock `api.workspace.update` | `GET/PUT /api/v1/workspaces/{id}` (ADMIN only — members see read-only fields); members and projects via `GET …/members`, `GET …/projects`; workspace creation via `POST /api/v1/workspaces` |
@@ -266,8 +274,11 @@ and the screen-migration notice. It never presents prototype mock data as backen
   pinned Chromium build).
 - For HTTP mode: the Spring Boot backend (`yippilo-studio-service`) reachable at
   `http://localhost:8080` (e.g. via its `compose.yaml`) or the full Compose stack that serves this
-  SPA behind nginx on `http://localhost:3000`. Set `YIPPILO_ALLOW_REGISTRATION=true` on the backend
-  only if you want to run the cross-workspace Playwright flow (it registers a second user).
+  SPA behind nginx on `http://localhost:3000`. `POST /api/v1/auth/register` is controlled: set
+  `YIPPILO_ALLOW_REGISTRATION=true` on the backend (e.g. in the untracked
+  `yippilo-studio-service/.env`, then `docker compose up -d api`) to use **Create an account** or
+  the live signup/cross-workspace Playwright flows; otherwise the endpoint answers
+  `403 REGISTRATION_DISABLED`.
 - Optional, only for the legacy CDP scripts (`scripts/*.mjs`): a local Chrome/Chromium binary;
   set `CHROME_PATH` if it is not in a default location.
 
@@ -286,8 +297,21 @@ Sign in with the pre-filled demo account (mock mode only):
 | Email | `admin@yippilo.local` |
 | Password | `yippilo` |
 
-The mock database resets on page reload; **Settings → reset** restores the seeded workspace
-without reloading.
+The mock transport also accepts **Create an account** from the sign-in screen: the new account is
+kept in memory for the browser session (the same rules as the backend apply — display name, valid
+email, password ≥ 10 characters, unique address) and is signed in immediately. The mock database
+resets on page reload; **Settings → reset** restores the seeded workspace without reloading and
+clears mock accounts.
+
+Use **Create a video** in the Studio navigation for a guided journey from an approved script to a
+scheduled post. Choose images or video clips before creating a project: the journey generates one
+visual per scene using the configured provider and assigns it to the scene. These calls may incur
+charges. Keep the page open during generation; completed scenes are saved and missing visuals can
+be retried without replacing existing assets. Mock mode simulates visuals rather than producing
+real media. Edit and render the project, then return to choose a connected account, publishing
+time and approval setting. Existing studio and calendar workflows remain available. The project is
+retained when returning from the editor; scheduling details must be re-entered if you leave the
+journey before submitting.
 
 ### Run against the backend (HTTP mode)
 
@@ -388,14 +412,25 @@ and `__YIPPILO_API_MODE__ = 'mock'`.
 
 | File | Tests | What it covers |
 |---|---|---|
-| `src/api/client.test.ts` | 15 | Mock `/api/v1` behaviour: local admin login success/failure, snapshot isolation, provider add/validate/discovery/masking, rendering job lifecycle and ledger entries, duplicate publishing rejection, approval/cancel/reschedule/retry rules, script generation/versions/rewrite/hook/approval, topic dedupe and selection, exponential-free tick progression (`vi.useFakeTimers`). |
+| `src/api/client.test.ts` | 18 | Mock `/api/v1` behaviour: seeded local admin login success/failure, mock registration (new account signs in, backend rules — weak password, invalid email, blank display name, duplicate/seeded address — and the seeded admin stays usable), snapshot isolation, provider add/validate/discovery/masking, rendering job lifecycle and ledger entries, duplicate publishing rejection, approval/cancel/reschedule/retry rules, script generation/versions/rewrite/hook/approval, topic dedupe and selection, exponential-free tick progression (`vi.useFakeTimers`). |
+| `src/api/http-client.test.ts` | 16 | HTTP transport boundary: cookie-first-party fetch, CSRF token fetch + `X-XSRF-TOKEN` header on unsafe requests, `POST /api/v1/auth/register` body + CSRF header, refused registration (`403 REGISTRATION_DISABLED`) and `401` from public auth endpoints left off the expired-session listener, problem+json decoding into `HttpApiError`, `HttpTransportError` for unmigrated operations, profile PUT + workspace/member/project endpoints, 401 unauthorized listener signalling (not fired for failed login), `describeHttpError` formatting, multipart upload, social/publishing paths. |
 | `src/lib/format.test.ts` | 15 | Formatting helpers used across screens (durations, relative time, currency/percent formatting, labels). |
-| `src/api/http-client.test.ts` | 10 | HTTP transport boundary: cookie-first-party fetch, CSRF token fetch + `X-XSRF-TOKEN` header on unsafe requests, problem+json decoding into `HttpApiError`, `HttpTransportError` for unmigrated operations, profile PUT + workspace/member/project endpoints, 401 unauthorized listener signalling (not fired for failed login), `describeHttpError` formatting. |
 | `src/lib/workspace-selection.test.ts` | 5 | Pure helpers: active workspace selection priority/fallback, persisted workspace storage, preference string reads and merge that preserves unknown keys. |
-| `src/screens/http-mode.test.tsx` | 6 | HTTP console component (mocked client): loads session/workspaces/members/projects, saves workspace settings, switches workspace and persists selection, creates a workspace, saves profile/preferences, surfaces backend errors as alerts. |
+| `src/screens/login.test.tsx` | 2 | Sign-in screen (stubbed store): pre-filled mock account signs in through the `login` action; switches to the create-account form and back. |
+| `src/screens/signup.test.tsx` | 4 | Create-account screen (stubbed store): registers trimmed credentials, blocks weak password / mismatched confirmation / invalid email before calling the API, surfaces `403 REGISTRATION_DISABLED` problem details (code + request id) and re-enables the form, returns to sign-in. |
 | `src/screens/platforms.test.tsx` | 4 | Social accounts screen: onboarding requirements per platform, seeded accounts with token health, simulated OAuth consent flow adding a second account, reconnect clears expiry warning. |
+| `src/screens/http-settings.test.tsx` | 8 | HTTP-mode shell and settings: shared shell with backend session/workspace/members/projects, workspace settings save, workspace switch + persisted selection, workspace creation, profile/preferences save preserving unknown keys, backend failures as alerts, unmigrated routes as explicit placeholders, sidebar navigation. |
+| `src/screens/http-providers.test.tsx` | 9 | Provider hub over the persisted API: lists providers/credentials/models/routing/usage, registers and edits providers, credential add/validate/budget, task routing with explicit fallback, capability tagging, delete confirmation, enable/disable, discovery and health probes, backend problem codes. |
+| `src/screens/http-series.test.tsx` | 5 | Series studio: persisted series/niches/projects, creation, automation + approval mode updates, edits and admin-only delete confirmation, member restrictions, empty and error states. |
+| `src/screens/http-scripts.test.tsx` | 7 | Script studio: topics, scene breakdown, version history, topic + script generation, edit/snapshot, rewrite/hook/metadata, approve/reject and approved-state immutability, problem codes. |
+| `src/screens/http-media.test.tsx` | 7 | Media library: provenance/versions/download links, upload with license + label, image generation job progress, regeneration as a new version, admin-only delete confirmation, cancelled generation jobs, music generation errors. |
+| `src/screens/http-editor.test.tsx` | 4 | Video editor: manifest + media rail, scene asset assignment and edits, project settings, scene reorder/removal, render via job API with preview/download/history, render failure + retry. |
+| `src/screens/http-videos.test.tsx` | 4 | Video library: persisted projects with manifest stats, render status and download; creation from an approved script; empty and error states. |
+| `src/screens/http-platforms.test.tsx` | 7 | Social accounts over HTTP: token status, OAuth redirect start, provider outage, disconnect confirmation, reconnect reconciliation, admin-only media-delivery mode, callback outcome + load errors. |
+| `src/screens/http-publishing.test.tsx` | 6 | Publishing queue: job listing, idempotent scheduling, approve/reject/retry lifecycle, run/cancel with confirmation and attempts, reschedule, empty state and backend errors. |
+| `src/screens/http-automation.test.tsx` | 5 | Automation: configurations with schedule/run history/notifications, creation, run-now/pause/resume/delete lifecycle, member restrictions + notification read, empty state. |
 
-Last verified result: **6 files, 55 tests passed**.
+Last verified result: **17 files, 126 tests passed**.
 
 ### Browser tests (Playwright)
 
@@ -423,9 +458,10 @@ pnpm test:e2e:ui
 
 | Spec | Tags | Scenario |
 |---|---|---|
-| `e2e/smoke.spec.ts` | `@phase-1` | Mock-mode journey: sign in from a fresh browser profile → dashboard renders without console errors; navigate to `/providers` → provider cards render. |
+| `e2e/smoke.spec.ts` | `@phase-1` | Mock-mode journey: sign in from a fresh browser profile → dashboard renders without console errors; **create an account** from the sign-in screen (weak-password validation, then register + auto sign-in → dashboard greets the new user); navigate to `/providers` → provider cards render. |
 | `e2e/http-connectivity.spec.ts` | `@phase-1 @http-phase1` | Against `E2E_BASE_URL`: `GET /api/v1/system/info` returns the service identity; the SPA loads and renders the HTTP-mode login screen; unauthenticated `GET /api/v1/workspaces` returns `401` `application/problem+json` with `code: UNAUTHENTICATED`. Skipped explicitly when `E2E_BASE_URL` is unset. |
 | `e2e/http-workspace-profile.spec.ts` | `@phase-2 @http-phase2` | Against `E2E_BASE_URL` + `E2E_ADMIN_PASSWORD`: login → workspace update → reload with persisted session; workspace selector switch + persisted selection; profile/preferences persistence; expired session (session cookie cleared) returns to login with notice and allows re-login; cross-workspace denial — a second registered user (requires `YIPPILO_ALLOW_REGISTRATION=true`, otherwise skipped with an explicit message) gets `403 WORKSPACE_ACCESS_DENIED` and only ever lists their own workspace. |
+| `e2e/http-signup.spec.ts` | `@phase-2 @http-phase2` | Against `E2E_BASE_URL`: create-account screen posts `POST /api/v1/auth/register` (expects `201`) and the store signs the new account in through `POST /api/v1/auth/login` → app shell loads. Skips explicitly when `E2E_BASE_URL` is unset or the stack answers `403 REGISTRATION_DISABLED` (start it with `YIPPILO_ALLOW_REGISTRATION=true`). |
 
 `@phase-N` tags mirror the backend implementation phases, so a single phase slice can be run with
 `pnpm test:e2e -- --grep '@phase-N'`.
@@ -530,11 +566,12 @@ behaviour maps to a real component in the backend plan:
 |---|---|---|
 | Type check | `pnpm typecheck` | PASS (exit 0) — TypeScript 7.1.2 strict over `src/`, `e2e/` and configs |
 | Lint | `pnpm lint` | PASS (exit 0) — ESLint 10 + typescript-eslint 8.77 via TS 6 API alias |
-| Unit/component tests | `pnpm test` | PASS — 6 files, **55 tests** |
+| Unit/component tests | `pnpm test` | PASS — 17 files, **126 tests** |
 | Production build | `pnpm build` | PASS — Vite 8.4.6 + Tailwind 4.3.5; entry chunk ≈ 383 kB (≈120 kB gzip) |
-| Playwright mock suite | `pnpm test:e2e` | PASS — 2 passed, 8 live-stack specs explicitly skipped (require `E2E_BASE_URL`) |
+| Playwright mock suite | `pnpm test:e2e` | PASS — 3 passed (sign-in, **create account**, provider hub), 26 live-stack tests explicitly skipped (require `E2E_BASE_URL`) |
 | Playwright live stack — phase 1 | `E2E_BASE_URL=… pnpm test:e2e --grep '@http-phase1'` | PASS — 3/3 (system endpoint, HTTP-mode login screen on the containerised SPA, unauthenticated `401` problem+json) |
-| Playwright live stack — phase 2 | `E2E_BASE_URL=… E2E_ADMIN_PASSWORD=… pnpm test:e2e --grep '@http-phase2'` | PASS — 5/5 (workspace update + reload persistence, workspace switch + persisted selection, profile/preferences persistence, expired-session notice + re-login, cross-workspace denial with a second registered user) |
+| Playwright live stack — phase 2 | `E2E_BASE_URL=… E2E_ADMIN_PASSWORD=… pnpm test:e2e --grep '@http-phase2'` | PASS — 5/5 with `YIPPILO_ALLOW_REGISTRATION=true` on the stack (workspace update + reload persistence, workspace switch + persisted selection, profile/preferences persistence, expired-session notice + re-login, cross-workspace denial with a second registered user) |
+| Playwright live stack — signup | `E2E_BASE_URL=… pnpm test:e2e e2e/http-signup.spec.ts` | PASS — 1/1 against the Compose stack with `YIPPILO_ALLOW_REGISTRATION=true` (`POST /api/v1/auth/register` → `201` → `POST /api/v1/auth/login` → app shell). With the default `false` the stack answers `403 REGISTRATION_DISABLED` and the spec skips explicitly with that message |
 
 The live-stack runs were executed against the backend Compose stack (`node:26-alpine` /
 `pnpm@12.30.1` frontend image built with `VITE_API_MODE=http`, API + PostgreSQL + RabbitMQ +
@@ -551,7 +588,7 @@ a complete workflow** — never partially with silent mock fallback.
 | Backend phase | UI migration | Status |
 |---|---|---|
 | 1 — Foundation | Explicit mock/HTTP transport boundary, HTTP client + contract DTOs, HTTP-mode landing screen, Playwright scaffold | ✅ done |
-| 2 — Identity & workspaces | Login/session, expired-session handling, workspace selector/settings/members/projects, profile/preferences, HTTP-mode Playwright persistence + cross-workspace denial flows; toolchain upgrade (Node 26 LTS, pnpm 12, React 19.3, Vite 8.4, TS 7.1, Tailwind 4.3) | ✅ done |
+| 2 — Identity & workspaces | Login/session, **create-account screen** (`POST /api/v1/auth/register` + auto sign-in), expired-session handling, workspace selector/settings/members/projects, profile/preferences, HTTP-mode Playwright persistence + cross-workspace denial flows; toolchain upgrade (Node 26 LTS, pnpm 12, React 19.3, Vite 8.4, TS 7.1, Tailwind 4.3) | ✅ done |
 | 3 — AI provider hub | Providers screen: persisted providers, credential add/validate (masked), model discovery, task routing, budgets, usage, health | ⏳ planned |
 | 4 — Content studio | Series/niches, topics with dedupe, scripts + versions + approve/reject, prompt templates, metadata; typed loading/error/empty states | ⏳ planned |
 | 5 — Media | Real uploads to object storage, generation jobs, asset library filters, progress events, provenance/version history | ⏳ planned |
@@ -568,6 +605,7 @@ a complete workflow** — never partially with silent mock fallback.
 | `pnpm dev` fails with “Port 3000 is already in use” | The dev server uses `strictPort`. Stop the other process (often the backend Compose frontend on 3000) or run `pnpm preview`/the Compose stack instead. |
 | HTTP mode login fails with a network error | Ensure the backend is running at `VITE_BACKEND_URL` (default `http://localhost:8080`) or, when using the Compose stack, open the SPA through `http://localhost:3000` so the `/api` proxy is used. Direct cross-origin calls need CORS, which the backend does not enable. |
 | HTTP requests return `403` right after login | CSRF token mismatch — re-fetch `GET /api/v1/auth/session` so the client has the current `XSRF-TOKEN` cookie; the HTTP client does this automatically when the cookie is missing. Hard-reload clears stale cookies. |
+| Create account fails with `REGISTRATION_DISABLED` | Controlled registration: the backend disables `POST /api/v1/auth/register` unless it runs with `YIPPILO_ALLOW_REGISTRATION=true` (default `false`). Start the stack with that variable set, or have an administrator invite/add the member. The form shows the backend detail, code and request id. |
 | Changing `VITE_API_MODE` seems ignored | The mode is inlined at build/dev-server start. Restart `pnpm dev` / rebuild; in Docker the value is a build arg and the image must be rebuilt and the container recreated. |
 | `pnpm test:e2e` says no browser executable | Run `pnpm exec playwright install chromium` once. |
 | HTTP Playwright specs report “skipped” | They require `E2E_BASE_URL` pointing at a running stack, e.g. `E2E_BASE_URL=http://localhost:3000 E2E_ADMIN_PASSWORD=… pnpm test:e2e --grep '@http-phase2'`. The cross-workspace test additionally needs `YIPPILO_ALLOW_REGISTRATION=true` on the backend (otherwise it skips with an explicit message). Note: use `--grep` directly after the script name (`pnpm test:e2e --grep …`), not `-- --grep`. |

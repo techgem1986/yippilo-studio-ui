@@ -184,6 +184,74 @@ describe('YippiloHttpClient', () => {
     }
   });
 
+  it('registers a new account with POST /api/v1/auth/register and the CSRF header', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf-register';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse(201, {
+        id: 'u2',
+        email: 'new.creator@yippilo.local',
+        displayName: 'New Creator',
+        role: 'MEMBER',
+        status: 'ACTIVE',
+        emailVerified: false,
+        createdAt: '2026-12-27T09:00:00Z',
+      }),
+    );
+
+    const created = await new YippiloHttpClient().register({
+      email: 'new.creator@yippilo.local',
+      password: 'long-enough-password',
+      displayName: 'New Creator',
+    });
+
+    expect(created).toMatchObject({ email: 'new.creator@yippilo.local', role: 'MEMBER', emailVerified: false });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/auth/register');
+    expect(init?.method).toBe('POST');
+    expect((init?.headers as Record<string, string>)['X-XSRF-TOKEN']).toBe('csrf-register');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      email: 'new.creator@yippilo.local',
+      password: 'long-enough-password',
+      displayName: 'New Creator',
+    });
+  });
+
+  it('keeps a refused registration on the form instead of treating it as an expired session', async () => {
+    document.cookie = 'XSRF-TOKEN=csrf-refused';
+    const listener = vi.fn();
+    const unsubscribe = onUnauthorized(listener);
+    try {
+      const fetchMock = vi.spyOn(globalThis, 'fetch');
+      fetchMock.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            title: 'Forbidden',
+            status: 403,
+            detail: 'Self-registration is disabled. Ask a workspace administrator for an invitation.',
+            code: 'REGISTRATION_DISABLED',
+            requestId: 'req-reg-1',
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      );
+
+      await expect(
+        new YippiloHttpClient().register({ email: 'a@b.test', password: 'long-enough-password', displayName: 'A' }),
+      ).rejects.toMatchObject({ status: 403, code: 'REGISTRATION_DISABLED', requestId: 'req-reg-1' });
+      expect(listener).not.toHaveBeenCalled();
+
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(401, { code: 'UNAUTHENTICATED', detail: 'Authentication required.' }),
+      );
+      await expect(
+        new YippiloHttpClient().register({ email: 'a@b.test', password: 'long-enough-password', displayName: 'A' }),
+      ).rejects.toBeInstanceOf(HttpApiError);
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it('stops notifying after unsubscribe', async () => {
     const listener = vi.fn();
     const unsubscribe = onUnauthorized(listener);

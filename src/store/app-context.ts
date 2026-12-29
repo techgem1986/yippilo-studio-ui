@@ -12,6 +12,13 @@ export interface Toast {
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false };
 
+/** Payload for POST /api/v1/auth/register. */
+export interface RegisterInput {
+  email: string;
+  password: string;
+  displayName: string;
+}
+
 export interface AppContextValue {
   db: Database;
   apiMode: ApiMode;
@@ -25,6 +32,11 @@ export interface AppContextValue {
   theme: 'dark' | 'light';
   toggleTheme: () => void;
   login: (email: string, password: string) => Promise<void>;
+  /**
+   * Create an account (POST /api/v1/auth/register) and sign in with it: registration itself issues
+   * no session, so the new credentials are exchanged for a session via the login endpoint.
+   */
+  register: (input: RegisterInput) => Promise<void>;
   logout: () => void;
   refresh: () => void;
   /** Run a mock API call and return an explicit outcome; failures are surfaced via an error toast. */

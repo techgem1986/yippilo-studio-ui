@@ -5,7 +5,7 @@ import { onUnauthorized } from '@/api/http-client';
 import { apiMode, httpClient } from '@/api/transport';
 import type { Database } from '@/data/types';
 import { AppContext, AUTH_KEY, THEME_KEY } from './app-context';
-import type { ActionResult, AppContextValue, Toast, ToastLevel } from './app-context';
+import type { ActionResult, AppContextValue, RegisterInput, Toast, ToastLevel } from './app-context';
 
 function readTheme(): 'dark' | 'light' {
   return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
@@ -115,6 +115,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDb(snapshot());
   }, []);
 
+  const register = useCallback(async ({ email, password, displayName }: RegisterInput) => {
+    setSessionNotice(null);
+    if (apiMode === 'http') {
+      await httpClient.register({ email, password, displayName });
+      // Registration returns the created user without a session; sign in to open the workspace.
+      await httpClient.login(email, password);
+      setIsAuthed(true);
+      return;
+    }
+    await api.auth.register(email, password, displayName);
+    await api.auth.login(email, password);
+    sessionStorage.setItem(AUTH_KEY, '1');
+    setIsAuthed(true);
+    setDb(snapshot());
+  }, []);
+
   const logout = useCallback(() => {
     setSessionNotice(null);
     if (apiMode === 'http') {
@@ -143,6 +159,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       theme,
       toggleTheme,
       login,
+      register,
       logout,
       refresh,
       act,
@@ -160,6 +177,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       theme,
       toggleTheme,
       login,
+      register,
       logout,
       refresh,
       act,
