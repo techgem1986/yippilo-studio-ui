@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PlatformMetadataDto, ScriptDto, SeriesDto, TopicDto } from '@/api/contracts';
+import type { JobDto, PlatformMetadataDto, ScriptDto, SeriesDto, TopicDto } from '@/api/contracts';
 import { describeHttpError } from '@/api/http-client';
 import { httpClient } from '@/api/transport';
 import { Badge, Button, Field, Input, Panel, PanelHeader, Select, Textarea } from '@/components/ui';
@@ -116,13 +116,36 @@ export function HttpScriptsScreen({ workspaceId }: { workspaceId: string | null 
     }
   }
 
+  async function waitForJob(job: JobDto): Promise<JobDto> {
+    let current = job;
+    for (
+      let attempt = 0;
+      attempt < 120 && (current.status === 'QUEUED' || current.status === 'RUNNING');
+      attempt += 1
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      current = await httpClient.getJob(job.id);
+    }
+    if (current.status === 'QUEUED' || current.status === 'RUNNING') {
+      throw new Error(`Job ${job.jobType} did not finish within 30 seconds. Check job status and retry.`);
+    }
+    if (current.status === 'CANCELLED') {
+      throw new Error(`Job ${job.jobType} was cancelled.`);
+    }
+    if (current.status === 'FAILED') {
+      throw new Error(current.error ?? `${job.jobType} failed.`);
+    }
+    return current;
+  }
+
   function generateTopics() {
     void run('topics', async () => {
-      const job = await httpClient.generateTopics({
+      const queued = await httpClient.generateTopics({
         seriesId,
         count: 3,
         idempotencyKey: newKey(),
       });
+      const job = await waitForJob(queued);
       return `Topics job ${job.status}: ${job.message ?? 'no message'}`;
     });
   }
@@ -138,10 +161,11 @@ export function HttpScriptsScreen({ workspaceId }: { workspaceId: string | null 
 
   function generateScript(topic: TopicDto) {
     void run(`script-${topic.id}`, async () => {
-      const job = await httpClient.generateScript({
+      const queued = await httpClient.generateScript({
         topicId: topic.id,
         idempotencyKey: newKey(),
       });
+      const job = await waitForJob(queued);
       if (job.entityId) setSelectedScriptId(job.entityId);
       setHook(null);
       setMetadata(null);

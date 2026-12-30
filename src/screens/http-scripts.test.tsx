@@ -19,6 +19,7 @@ const httpClientMock = vi.hoisted(() => ({
   approveScript: vi.fn(),
   rejectScript: vi.fn(),
   generateScriptMetadata: vi.fn(),
+  getJob: vi.fn(),
 }));
 
 vi.mock('@/api/transport', () => ({
@@ -176,7 +177,33 @@ describe('HttpScriptsScreen', () => {
     expect(httpClientMock.listScripts).toHaveBeenCalledWith('series-1');
   });
 
-  it('generates topics through the API and reloads the list', async () => {
+  it('generates topics through the API, polls queued jobs, and reloads the list', async () => {
+    httpClientMock.generateTopics.mockResolvedValueOnce({
+      id: 'job-1',
+      jobType: 'TOPIC_GENERATION',
+      status: 'QUEUED',
+      progress: 0,
+      entityId: 'series-1',
+      message: null,
+      queue: 'yippilo.topic.jobs',
+      error: null,
+      attempts: 0,
+      createdAt: '2026-12-25T10:00:00Z',
+      updatedAt: '2026-12-25T10:00:00Z',
+    });
+    httpClientMock.getJob.mockResolvedValueOnce({
+      id: 'job-1',
+      jobType: 'TOPIC_GENERATION',
+      status: 'SUCCEEDED',
+      progress: 100,
+      entityId: 'series-1',
+      message: '3 topics generated',
+      queue: 'yippilo.topic.jobs',
+      error: null,
+      attempts: 1,
+      createdAt: '2026-12-25T10:00:00Z',
+      updatedAt: '2026-12-25T10:00:00Z',
+    });
     const user = userEvent.setup();
     render(<HttpScriptsScreen workspaceId="ws-a" />);
     await screen.findByLabelText('Script body');
@@ -189,6 +216,7 @@ describe('HttpScriptsScreen', () => {
       ),
     );
     expect(typeof httpClientMock.generateTopics.mock.calls[0][0].idempotencyKey).toBe('string');
+    await waitFor(() => expect(httpClientMock.getJob).toHaveBeenCalledWith('job-1'));
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent('Topics job SUCCEEDED: 3 topics generated'),
     );
