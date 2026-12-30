@@ -2,7 +2,7 @@ import { Loader2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import api from '@/api/client';
 import { Badge, Button, Drawer, Progress, Switch } from '@/components/ui';
-import { CAPABILITY_LABELS, HEALTH_TONE, VALIDATION_TONE } from '@/data/labels';
+import { CAPABILITY_LABELS, HEALTH_LABELS, HEALTH_TONE, LEDGER_LABEL, VALIDATION_LABELS, VALIDATION_TONE } from '@/data/labels';
 import type { Provider } from '@/data/types';
 import { relative, usd } from '@/lib/format';
 import { useApp } from '@/store/app-context';
@@ -21,14 +21,14 @@ export function ProviderDrawer({ provider, onClose }: { provider: Provider | nul
     setValidating(credentialId);
     const result = await act('validate', () => api.providers.validateCredential(credentialId));
     setValidating(null);
-    if (result.ok) toast(result.value === 'VALID' ? 'Credential valid — provider healthy' : 'Credential rejected by the provider', result.value === 'VALID' ? 'SUCCESS' : 'ERROR');
+    if (result.ok) toast(result.value === 'VALID' ? 'Key works — the service answered' : 'The service rejected this key', result.value === 'VALID' ? 'SUCCESS' : 'ERROR');
   }
 
   async function discover() {
     setDiscovering(true);
     const count = await act('discover', () => api.providers.discoverModels(activeProvider.id));
     setDiscovering(false);
-    if (count.ok) toast(`${count.value} models available on ${activeProvider.providerName}`, 'SUCCESS');
+    if (count.ok) toast(`${count.value} models found for ${activeProvider.providerName}`, 'SUCCESS');
   }
 
   return (
@@ -58,21 +58,39 @@ export function ProviderDrawer({ provider, onClose }: { provider: Provider | nul
       }
     >
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Badge tone={HEALTH_TONE[provider.health]}>{provider.health}</Badge>
+        <Badge tone={HEALTH_TONE[provider.health]}>{HEALTH_LABELS[provider.health]}</Badge>
         <Badge tone="neutral">{provider.vendor}</Badge>
-        <Badge tone={provider.enabled ? 'success' : 'neutral'}>{provider.enabled ? 'ENABLED' : 'DISABLED'}</Badge>
-        <Badge tone="primary">{provider.authType}</Badge>
-        {provider.healthLatencyMs ? <span className="text-[11px] text-muted">{provider.healthLatencyMs} ms p50</span> : null}
+        <Badge tone={provider.enabled ? 'success' : 'neutral'}>{provider.enabled ? 'Switched on' : 'Switched off'}</Badge>
+        <Badge tone="primary">{provider.authType === 'API_KEY' ? 'API key' : 'Sign-in'}</Badge>
+        {provider.healthLatencyMs ? <span className="text-[11px] text-muted">{provider.healthLatencyMs} ms typical</span> : null}
       </div>
+
+      <details className="mb-5 rounded-lg border border-line bg-panel2 px-3 py-2 text-[11px] text-muted">
+        <summary className="cursor-pointer select-none font-medium text-fg">Advanced</summary>
+        <dl className="mt-2 space-y-1">
+          <div className="flex justify-between gap-3">
+            <dt>Service code</dt>
+            <dd className="truncate font-mono text-[10px]">{provider.providerCode}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt>Web address</dt>
+            <dd className="max-w-[300px] truncate font-mono text-[10px]">{provider.baseUrl}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt>Keys on file</dt>
+            <dd>{credentials.filter((c) => c.enabled).length}</dd>
+          </div>
+        </dl>
+      </details>
 
       <section className="mb-5">
         <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Credentials</h3>
-          <span className="text-[11px] text-muted">secrets masked in every response</span>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Keys</h3>
+          <span className="text-[11px] text-muted">Keys are always shown masked</span>
         </div>
         <div className="space-y-2">
           {credentials.length === 0 ? (
-            <div className="rounded-lg border border-line bg-panel2 px-3 py-4 text-center text-xs text-muted">No credentials registered.</div>
+            <div className="rounded-lg border border-line bg-panel2 px-3 py-4 text-center text-xs text-muted">No key connected yet.</div>
           ) : null}
           {credentials.map((cred) => (
             <div key={cred.id} className="rounded-lg border border-line bg-panel2 p-3">
@@ -82,8 +100,8 @@ export function ProviderDrawer({ provider, onClose }: { provider: Provider | nul
                   <div className="mt-0.5 font-mono text-[11px] text-muted">{cred.maskedSecret}</div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
-                  <Badge tone={VALIDATION_TONE[cred.validationStatus]}>{cred.validationStatus}</Badge>
-                  <Badge tone={cred.billingMode === 'BYOK' ? 'primary' : 'violet'}>{cred.billingMode}</Badge>
+                  <Badge tone={VALIDATION_TONE[cred.validationStatus]}>{VALIDATION_LABELS[cred.validationStatus]}</Badge>
+                  <Badge tone={cred.billingMode === 'BYOK' ? 'primary' : 'violet'}>{LEDGER_LABEL[cred.billingMode]}</Badge>
                 </div>
               </div>
 
@@ -102,11 +120,11 @@ export function ProviderDrawer({ provider, onClose }: { provider: Provider | nul
 
               <div className="mt-2.5 flex items-center justify-between">
                 <span className="text-[11px] text-muted">
-                  key {cred.encryptionKeyVersion} · {cred.lastValidatedAt ? `validated ${relative(cred.lastValidatedAt)}` : 'never validated'}
+                  {cred.lastValidatedAt ? `last tested ${relative(cred.lastValidatedAt)}` : 'never tested'}
                 </span>
                 <Button size="sm" variant="secondary" onClick={() => validate(cred.id)} disabled={validating === cred.id}>
                   {validating === cred.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-                  Validate
+                  Test key
                 </Button>
               </div>
             </div>
@@ -119,7 +137,7 @@ export function ProviderDrawer({ provider, onClose }: { provider: Provider | nul
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Models ({models.length})</h3>
           <Button size="sm" variant="secondary" onClick={discover} disabled={discovering}>
             {discovering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-            Discover
+            Find models
           </Button>
         </div>
         <div className="space-y-2">
@@ -144,16 +162,16 @@ export function ProviderDrawer({ provider, onClose }: { provider: Provider | nul
                         ? `${usd(model.pricing.per1kChars, 2)} / 1k chars`
                         : model.pricing.perMinute !== undefined
                           ? `${usd(model.pricing.perMinute, 4)} / minute`
-                          : `${usd(model.pricing.inputPer1k ?? 0, 2)} in · ${usd(model.pricing.outputPer1k ?? 0, 2)} out / 1M`}
+                          : `${usd(model.pricing.inputPer1k ?? 0, 2)} per 1M input · ${usd(model.pricing.outputPer1k ?? 0, 2)} per 1M output`}
                   {' · '}
-                  {model.latencyMs} ms
+                  {model.latencyMs} ms typical
                 </div>
               </div>
               <Switch checked={model.enabled} onChange={() => act('toggle-model', () => api.models.toggle(model.id))} label={`Toggle ${model.displayName}`} />
             </div>
           ))}
           {models.length === 0 ? (
-            <div className="rounded-lg border border-line bg-panel2 px-3 py-4 text-center text-xs text-muted">No models discovered yet.</div>
+            <div className="rounded-lg border border-line bg-panel2 px-3 py-4 text-center text-xs text-muted">No models found yet.</div>
           ) : null}
         </div>
       </section>

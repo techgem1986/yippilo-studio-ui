@@ -27,11 +27,11 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel(/Password/).fill(password);
   await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByRole('link', { name: 'AI Providers' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('link', { name: 'AI providers' })).toBeVisible({ timeout: 15_000 });
 }
 
 async function openProvidersTab(page: Page) {
-  await page.getByRole('link', { name: 'AI Providers' }).click();
+  await page.getByRole('link', { name: 'AI providers' }).click();
   await expect(page.getByText('Built-in providers are seeded from the adapter catalog')).toBeVisible();
   await expect(page.getByText('Google Gemini', { exact: true }).first()).toBeVisible({
     timeout: 15_000,
@@ -80,7 +80,7 @@ test.describe('@phase-3 @http-phase3 HTTP provider hub flows', () => {
     expect([201, 409]).toContain(response.status());
 
     await page.reload();
-    await expect(page.getByRole('link', { name: 'AI Providers' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('link', { name: 'AI providers' })).toBeVisible({ timeout: 15_000 });
     await openProvidersTab(page);
     await expect(
       page.getByRole('cell').filter({ hasText: 'openai_compatible' }).first(),
@@ -174,7 +174,7 @@ test.describe('@phase-3 @http-phase3 HTTP provider hub flows', () => {
     const providerName = setup.providerName;
 
     await page.reload();
-    await expect(page.getByRole('link', { name: 'AI Providers' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('link', { name: 'AI providers' })).toBeVisible({ timeout: 15_000 });
     await openProvidersTab(page);
 
     const stamp = Date.now();

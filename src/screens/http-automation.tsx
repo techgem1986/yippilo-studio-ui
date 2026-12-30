@@ -296,7 +296,7 @@ export function HttpAutomationScreen({
   const header = (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">Automation engine</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Automation</h1>
         <p className="mt-1 text-xs text-muted">
           {configs.length} automations · {configs.filter((c) => !c.paused && c.enabled).length}{' '}
           active · schedules run in each configuration&apos;s timezone and stop at approval,
@@ -727,7 +727,7 @@ export function HttpAutomationScreen({
       <Panel>
         <PanelHeader
           title="Notifications"
-          subtitle="Terminal failures and automation pauses are persisted so they survive a refresh (FR-AUTO-012)"
+          subtitle="Failures and pauses are saved, so they survive a refresh."
           action={
             <label className="inline-flex items-center gap-2 text-[11px]">
               <input

@@ -59,7 +59,7 @@ describe('VideoJourney in mock mode', () => {
     await user.click(screen.getByRole('button', { name: 'Continue to scheduling' }));
     await user.selectOptions(screen.getByLabelText('Publishing approval'), 'no');
     await user.click(screen.getByRole('button', { name: 'Review post' }));
-    await user.click(screen.getByRole('button', { name: 'Schedule video' }));
+    await user.click(screen.getByRole('button', { name: 'Schedule post' }));
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({
       videoProjectId: video.id, socialAccountId: account.id, requireApproval: false,
     })));

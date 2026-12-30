@@ -26,4 +26,22 @@ describe('LoginScreen', () => {
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
     expect(screen.getByRole('heading', { name: 'Sign in to your workspace' })).toBeInTheDocument();
   });
+
+  it('uses creator copy on the signed-out screens (COPY-001)', () => {
+    renderWithApp(<LoginScreen />);
+    for (const term of [
+      'FR-AUTH-003',
+      'client-side',
+      'BYOK',
+      'ledger',
+      'PostgreSQL',
+      'RabbitMQ',
+      'MinIO',
+      'Requirements finalized',
+      'Technical design',
+      'secret storage',
+    ]) {
+      expect(document.body.textContent).not.toContain(term);
+    }
+  });
 });

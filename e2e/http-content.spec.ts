@@ -73,7 +73,7 @@ test.describe('@phase-4 @http-phase4 HTTP content studio flows', () => {
       timeout: 15_000,
     });
 
-    await page.getByRole('link', { name: 'Script Studio' }).click();
+    await page.getByRole('link', { name: 'Script studio' }).click();
     await page.getByLabel('Series', { exact: true }).selectOption({ label: seriesName });
     await expect(page.getByRole('button', { name: 'Generate topics' })).toBeEnabled({
       timeout: 15_000,
@@ -122,7 +122,7 @@ test.describe('@phase-4 @http-phase4 HTTP content studio flows', () => {
 
     await page.reload();
     await expect(page.getByRole('link', { name: 'Series', exact: true })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('link', { name: 'Script Studio' }).click();
+    await page.getByRole('link', { name: 'Script studio' }).click();
     await page.getByLabel('Series', { exact: true }).selectOption({ label: seriesName });
     await expect(page.getByLabel('Script body')).toHaveValue(/Rewritten hook/, {
       timeout: 15_000,

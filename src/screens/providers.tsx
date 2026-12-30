@@ -3,61 +3,84 @@ import { useMemo, useState } from 'react';
 import { AddProviderModal } from '@/components/providers/add-provider-modal';
 import { ProviderDrawer } from '@/components/providers/provider-drawer';
 import { RoutingTable } from '@/components/providers/routing-table';
-import { Badge, Button, Chip, Panel, Select, StatusDot } from '@/components/ui';
-import { HEALTH_TONE } from '@/data/labels';
+import { Badge, Button, Panel, Select, StatusDot } from '@/components/ui';
+import { CAPABILITY_LABELS, HEALTH_LABELS, HEALTH_TONE } from '@/data/labels';
 import type { Provider } from '@/data/types';
-import { relative } from '@/lib/format';
+import { readableMonogram } from '@/lib/color';
+import { relative, usd } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useApp } from '@/store/app-context';
 
 function ProviderCard({ provider, onOpen }: { provider: Provider; onOpen: () => void }) {
   const { db } = useApp();
-  const keys = db.credentials.filter((c) => c.providerId === provider.id && c.enabled).length;
-  const models = db.models.filter((m) => m.providerId === provider.id).length;
+  const models = db.models.filter((m) => m.providerId === provider.id);
+  const monogram = readableMonogram(provider.accent);
+  const cost = models.length
+    ? (() => {
+        const priced = models
+          .map((m) =>
+            m.pricing.perImage !== undefined
+              ? { text: `${usd(m.pricing.perImage, 3)} per image`, value: m.pricing.perImage }
+              : m.pricing.perSecond !== undefined
+                ? { text: `${usd(m.pricing.perSecond, 2)} per second of video`, value: m.pricing.perSecond }
+                : m.pricing.inputPer1k !== undefined
+                  ? { text: `${usd(m.pricing.inputPer1k, 2)} per 1M input tokens`, value: m.pricing.inputPer1k }
+                  : null,
+          )
+          .filter((entry): entry is { text: string; value: number } => entry !== null);
+        if (priced.length === 0) return 'No price listed yet';
+        const cheapest = [...priced].sort((a, b) => a.value - b.value)[0];
+        return `From ${cheapest.text}`;
+      })()
+    : 'No price listed yet';
 
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="rounded-xl border border-line bg-panel p-4 text-left transition hover:border-primary/40 hover:bg-panel2/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="min-w-0 rounded-xl border border-line bg-panel p-4 text-left transition hover:border-primary/40 hover:bg-panel2/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded-lg text-xs font-bold text-white" style={{ background: provider.accent }}>
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-xs font-bold"
+            style={{ background: monogram.background, color: monogram.foreground }}
+          >
             {provider.providerName.slice(0, 2).toUpperCase()}
           </span>
-          <div>
-            <div className="text-sm font-semibold leading-tight">{provider.providerName}</div>
-            <div className="text-[11px] text-muted">{provider.vendor}</div>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold leading-tight">{provider.providerName}</div>
+            <div className="truncate text-[11px] text-muted">
+              {provider.supportedCapabilities.map((cap) => CAPABILITY_LABELS[cap]).join(' · ') || 'No capabilities'}
+            </div>
           </div>
         </div>
-        <Badge tone={provider.enabled ? 'success' : 'neutral'}>{provider.enabled ? 'ACTIVE' : 'INACTIVE'}</Badge>
+        <Badge tone={provider.enabled ? 'success' : 'neutral'}>{provider.enabled ? 'Switched on' : 'Switched off'}</Badge>
       </div>
 
       <div className="mt-4 space-y-2 text-[11px]">
-        <CardRow label="Slug" value={provider.providerCode} mono />
-        <CardRow label="URL" value={provider.baseUrl} mono truncate />
-        <CardRow label="Active keys" value={String(keys)} />
-        <CardRow label="Models" value={String(models)} />
+        <CardRow label="Cost" value={cost} />
+        <CardRow label="Models" value={String(models.length)} />
         <CardRow label="Added" value={relative(provider.createdAt)} />
       </div>
 
       <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-[11px] text-muted">
         <span className="flex items-center gap-1.5">
           <StatusDot tone={HEALTH_TONE[provider.health]} pulse={provider.health === 'HEALTHY'} />
-          {provider.health}
+          {HEALTH_LABELS[provider.health]}
         </span>
-        <span>{provider.healthLatencyMs ? `${provider.healthLatencyMs} ms` : 'no telemetry'}</span>
+        <span>{provider.healthLatencyMs ? `${provider.healthLatencyMs} ms` : 'not checked yet'}</span>
       </div>
     </button>
   );
 }
 
-function CardRow({ label, value, mono, truncate }: { label: string; value: string; mono?: boolean; truncate?: boolean }) {
+function CardRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <span className="shrink-0 text-muted">{label}</span>
-      <span className={cn('text-right', mono && 'font-mono text-[10px]', truncate && 'max-w-[190px] truncate')}>{value}</span>
+      <span className="truncate text-right">{value}</span>
     </div>
   );
 }
@@ -104,18 +127,20 @@ export function ProvidersScreen() {
   const issues = db.providers.filter((p) => p.health === 'DEGRADED' || p.health === 'DOWN').length;
 
   const stats = [
-    { label: 'Total', value: db.providers.length, tone: 'primary' },
-    { label: 'Active', value: active, tone: 'success' },
-    { label: 'Inactive', value: db.providers.length - active, tone: 'neutral' },
-    { label: 'API keys', value: totalKeys, tone: 'violet' },
+    { label: 'Services', value: db.providers.length, tone: 'primary' },
+    { label: 'Switched on', value: active, tone: 'success' },
+    { label: 'Switched off', value: db.providers.length - active, tone: 'neutral' },
+    { label: 'Keys added', value: totalKeys, tone: 'violet' },
   ];
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">AI Providers</h1>
-          <p className="mt-1 text-xs text-muted">{db.providers.length} providers configured · {totalKeys} demo credentials masked (not persisted)</p>
+          <h1 className="text-xl font-semibold tracking-tight">AI providers</h1>
+          <p className="mt-1 text-xs text-muted">
+            Connect the AI services that make your videos. {db.providers.length} configured · {active} switched on
+          </p>
         </div>
         <Button variant="primary" onClick={() => setAddOpen(true)}>
           <Plus className="h-4 w-4" /> Add provider
@@ -137,9 +162,10 @@ export function ProvidersScreen() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[260px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
           <input
+            aria-label="Search providers"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -150,6 +176,7 @@ export function ProvidersScreen() {
           />
         </div>
         <Select
+          aria-label="Filter providers by status"
           className="h-9 w-[170px] text-xs"
           value={filter}
           onChange={(e) => {
@@ -158,16 +185,30 @@ export function ProvidersScreen() {
           }}
         >
           <option value="ALL">All status</option>
-          <option value="ACTIVE">Active</option>
-          <option value="INACTIVE">Inactive</option>
+          <option value="ACTIVE">Switched on</option>
+          <option value="INACTIVE">Switched off</option>
           <option value="ISSUES">Health issues ({issues})</option>
         </Select>
         <div className="flex items-center gap-1 rounded-lg border border-line bg-panel2 p-1">
-          <button onClick={() => setView('grid')} className={cn('rounded-md p-1.5', view === 'grid' ? 'bg-panel text-fg' : 'text-muted')} title="Grid view">
-            <LayoutGrid className="h-3.5 w-3.5" />
+          <button
+            type="button"
+            aria-label="Grid view"
+            aria-pressed={view === 'grid'}
+            onClick={() => setView('grid')}
+            className={cn('grid h-7 w-7 place-items-center rounded-md', view === 'grid' ? 'bg-panel text-fg' : 'text-muted')}
+            title="Grid view"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
-          <button onClick={() => setView('list')} className={cn('rounded-md p-1.5', view === 'list' ? 'bg-panel text-fg' : 'text-muted')} title="List view">
-            <List className="h-3.5 w-3.5" />
+          <button
+            type="button"
+            aria-label="List view"
+            aria-pressed={view === 'list'}
+            onClick={() => setView('list')}
+            className={cn('grid h-7 w-7 place-items-center rounded-md', view === 'list' ? 'bg-panel text-fg' : 'text-muted')}
+            title="List view"
+          >
+            <List className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -186,9 +227,8 @@ export function ProvidersScreen() {
             <thead>
               <tr>
                 <th>Provider</th>
-                <th>Slug</th>
-                <th>Base URL</th>
-                <th>Keys</th>
+                <th>What it can do</th>
+                <th>Models</th>
                 <th>Health</th>
                 <th>Added</th>
               </tr>
@@ -197,11 +237,12 @@ export function ProvidersScreen() {
               {visible.map((provider) => (
                 <tr key={provider.id} className="cursor-pointer hover:bg-panel2/60" onClick={() => setSelected(provider)}>
                   <td className="font-medium">{provider.providerName}</td>
-                  <td className="font-mono text-[11px] text-muted">{provider.providerCode}</td>
-                  <td className="max-w-[240px] truncate font-mono text-[11px] text-muted">{provider.baseUrl}</td>
-                  <td>{db.credentials.filter((c) => c.providerId === provider.id && c.enabled).length}</td>
+                  <td className="text-[11px] text-muted">
+                    {provider.supportedCapabilities.map((cap) => CAPABILITY_LABELS[cap]).join(' · ') || 'No capabilities'}
+                  </td>
+                  <td>{db.models.filter((m) => m.providerId === provider.id).length}</td>
                   <td>
-                    <Badge tone={HEALTH_TONE[provider.health]}>{provider.health}</Badge>
+                    <Badge tone={HEALTH_TONE[provider.health]}>{HEALTH_LABELS[provider.health]}</Badge>
                   </td>
                   <td className="text-[11px] text-muted">{relative(provider.createdAt)}</td>
                 </tr>
@@ -212,15 +253,25 @@ export function ProvidersScreen() {
       )}
 
 
-      <div className="flex items-center justify-between text-[11px] text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
         <span>
           {filtered.length === 0 ? 0 : (current - 1) * pageSize + 1}–{Math.min(current * pageSize, filtered.length)} of {filtered.length}
         </span>
         <div className="flex items-center gap-1">
           {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
-            <Chip key={p} active={p === current} onClick={() => setPage(p)} className="px-2 py-1">
+            <button
+              key={p}
+              type="button"
+              aria-label={`Page ${p}`}
+              aria-current={p === current ? 'page' : undefined}
+              onClick={() => setPage(p)}
+              className={cn(
+                'inline-flex h-7 min-w-7 items-center justify-center rounded-lg border px-2 text-xs font-medium transition',
+                p === current ? 'border-primary/60 bg-primary/15 text-primary' : 'border-line bg-panel2 text-muted hover:text-fg',
+              )}
+            >
               {p}
-            </Chip>
+            </button>
           ))}
         </div>
       </div>

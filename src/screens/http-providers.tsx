@@ -12,7 +12,7 @@ import type {
 import { describeHttpError } from '@/api/http-client';
 import { httpClient } from '@/api/transport';
 import { Badge, Button, Field, Input, Panel, PanelHeader, Progress, Select, Switch } from '@/components/ui';
-import { VALIDATION_TONE } from '@/data/labels';
+import { CAPABILITY_LABELS, HEALTH_LABELS, VALIDATION_LABELS, VALIDATION_TONE } from '@/data/labels';
 import { PROVIDER_PRESETS } from '@/data/provider-presets';
 import { TASK_LABELS } from '@/data/types';
 import type { TaskType } from '@/data/types';
@@ -151,7 +151,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
   const header = (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">AI Providers</h1>
+        <h1 className="text-xl font-semibold tracking-tight">AI providers</h1>
         <p className="mt-1 text-xs text-muted">
           {providers.length} providers configured · {credentials.length} credentials masked · provider
           hub backed by the local API
@@ -246,7 +246,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
   function discoverModels(provider: ProviderDto) {
     void run(`discover-${provider.id}`, async () => {
       const discovery = await httpClient.discoverModels(provider.id);
-      return `${discovery.discovered} models available on ${provider.providerName} (${discovery.source}).`;
+      return `${discovery.discovered} models available on ${provider.providerName}.`;
     });
   }
 
@@ -254,7 +254,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
     void run(`health-${provider.id}`, async () => {
       const health = await httpClient.probeProviderHealth(provider.id);
       const latency = health.latencyMs != null ? ` · ${health.latencyMs} ms` : '';
-      return `${provider.providerName} health: ${health.health}${latency}.`;
+      return `${provider.providerName}: ${HEALTH_LABELS[health.health as keyof typeof HEALTH_LABELS] ?? health.health}${latency}.`;
     });
   }
 
@@ -262,7 +262,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
     void run(`validate-${credential.id}`, async () => {
       const updated = await httpClient.validateCredential(credential.id);
       const detail = updated.validationDetail ? ` — ${updated.validationDetail}` : '';
-      return `${credential.credentialName} validation status: ${updated.validationStatus}${detail}`;
+      return `${credential.credentialName}: ${VALIDATION_LABELS[updated.validationStatus as keyof typeof VALIDATION_LABELS] ?? updated.validationStatus}${detail}`;
     });
   }
 
@@ -305,7 +305,10 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
     }
     void run(`cap-${model.id}`, async () => {
       const updated = await httpClient.setModelCapabilities(model.id, next);
-      return `${updated.displayName} capabilities: ${updated.capabilities.join(', ')} (${updated.capabilitiesSource}).`;
+      const source = updated.capabilitiesSource === 'CONFIGURED' ? 'set by you' : 'found automatically';
+      return `${updated.displayName} capabilities: ${updated.capabilities
+        .map((capability) => CAPABILITY_LABELS[capability as keyof typeof CAPABILITY_LABELS] ?? capability)
+        .join(', ')} (${source}).`;
     });
   }
 
@@ -462,13 +465,13 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                     <div className="flex flex-wrap gap-1">
                       {provider.supportedCapabilities.map((capability) => (
                         <Badge key={capability} tone="neutral">
-                          {capability}
+                          {CAPABILITY_LABELS[capability as keyof typeof CAPABILITY_LABELS] ?? capability}
                         </Badge>
                       ))}
                     </div>
                   </td>
                   <td>
-                    <Badge tone={HEALTH_TONE[provider.health]}>{provider.health}</Badge>
+                    <Badge tone={HEALTH_TONE[provider.health]}>{HEALTH_LABELS[provider.health] ?? provider.health}</Badge>
                     {provider.healthLatencyMs != null ? (
                       <div className="mt-1 text-[10px] text-muted">
                         {provider.healthLatencyMs} ms
@@ -477,7 +480,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                   </td>
                   <td>
                     <Badge tone={provider.enabled ? 'success' : 'neutral'}>
-                      {provider.enabled ? 'ENABLED' : 'DISABLED'}
+                      {provider.enabled ? 'Switched on' : 'Switched off'}
                     </Badge>
                   </td>
                   <td>
@@ -596,7 +599,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
       <Panel>
         <PanelHeader
           title="Credentials"
-          subtitle="Secrets are AES-256-GCM encrypted at rest; only masked values are returned (FR-AI-002/003/004)."
+          subtitle="Keys are encrypted at rest; only masked values are shown."
         />
         <form
           onSubmit={addCredential}
@@ -691,10 +694,10 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <Badge tone={VALIDATION_TONE[credential.validationStatus]}>
-                      {credential.validationStatus}
+                      {VALIDATION_LABELS[credential.validationStatus] ?? credential.validationStatus}
                     </Badge>
                     <Badge tone={credential.billingMode === 'BYOK' ? 'primary' : 'violet'}>
-                      {credential.billingMode}
+                      {credential.billingMode === 'BYOK' ? 'Your own key' : 'Included credits'}
                     </Badge>
                     <Badge tone="neutral">key {credential.encryptionKeyVersion}</Badge>
                   </div>
@@ -761,7 +764,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
       <Panel>
         <PanelHeader
           title="Models and routing"
-          subtitle="Routing requires an enabled model with the matching capability and a validated credential (FR-AI-005–009)."
+          subtitle="Pick which AI does each job. Only a model with the right capability and a tested key can be chosen."
         />
         <div className="grid gap-4 p-4 lg:grid-cols-2">
           <div>
@@ -785,14 +788,14 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {model.capabilities.map((capability) => (
                         <Badge key={capability} tone="neutral">
-                          {capability}
+                          {CAPABILITY_LABELS[capability as keyof typeof CAPABILITY_LABELS] ?? capability}
                         </Badge>
                       ))}
-                      <Badge tone="violet">{model.capabilitiesSource}</Badge>
+                      <Badge tone="violet">{model.capabilitiesSource === 'CONFIGURED' ? 'Set by you' : 'Found automatically'}</Badge>
                       {model.pricing && Object.keys(model.pricing).length > 0 ? (
-                        <Badge tone="success">PRICING</Badge>
+                        <Badge tone="success">Price listed</Badge>
                       ) : (
-                        <Badge tone="warning">NO PRICING</Badge>
+                        <Badge tone="warning">No price yet</Badge>
                       )}
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -813,8 +816,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                                 : 'border-line bg-panel text-muted hover:border-primary/40'
                             }`}
                           >
-                            {capability}
-                          </button>
+                            {CAPABILITY_LABELS[capability]}                           </button>
                         );
                       })}
                     </div>
@@ -902,7 +904,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
         <Panel>
           <PanelHeader
             title="Spending limits"
-            subtitle="Budgets are enforced before every paid call; spend is derived from reservations (FR-AI-012, FR-BILL-007/008)."
+            subtitle="Budgets are checked before every paid call; spend is built from what was set aside."
           />
           <div className="p-4">
             {budgets.length === 0 ? (
@@ -944,7 +946,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
         <Panel>
           <PanelHeader
             title="Usage"
-            subtitle="Estimated vs provider-reported (actual) cost stays distinct (FR-AI-010, FR-BILL-004–006)."
+            subtitle="Estimated cost and what the provider reports are kept separate."
           />
           <div className="space-y-3 p-4 text-xs">
             {loading ? (

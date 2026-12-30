@@ -186,7 +186,7 @@ export function HttpSettingsScreen() {
             title="Workspace"
             subtitle={
               workspace
-                ? `${workspace.workspaceType} workspace · owner ${workspace.ownerId}`
+                ? `${workspace.workspaceType === 'TEAM' ? 'Team' : 'Personal'} workspace · ${workspace.name}`
                 : 'Select or create a workspace'
             }
           />
@@ -294,8 +294,8 @@ export function HttpSettingsScreen() {
               <Badge tone="primary">{systemInfo?.runtimeRole ?? '—'}</Badge>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-line bg-panel2 px-3 py-2.5">
-              <span className="text-muted">Active workspace</span>
-              <span className="font-mono text-[10px]">{workspace?.id ?? 'none'}</span>
+              <span className="text-muted">Current workspace</span>
+              <span className="truncate text-[11px]">{workspace?.name ?? 'None'}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button variant="secondary" size="sm" onClick={logout}>
@@ -310,7 +310,7 @@ export function HttpSettingsScreen() {
         <Panel>
           <PanelHeader
             title="Profile & preferences"
-            subtitle="Stored in the backend user record (FR-AUTH-004)"
+            subtitle="Saved on your user account."
             action={
               user ? (
                 <Badge tone={user.emailVerified ? 'success' : 'warning'}>

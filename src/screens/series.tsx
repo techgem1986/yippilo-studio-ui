@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '@/api/client';
 import { SeriesWizard } from '@/components/series/series-wizard';
-import { Badge, Button, Drawer, Panel, Progress, Select, Switch, type Tone } from '@/components/ui';
-import { APPROVAL_MODE_LABELS } from '@/data/types';
+import { Badge, Button, Drawer, Panel, Progress, Select, Switch, buttonClass, type Tone } from '@/components/ui';
+import { APPROVAL_MODE_LABELS, PRODUCTION_STATUS_LABELS, PRODUCTION_TONE } from '@/data/labels';
 import type { ApprovalMode, Series } from '@/data/types';
 import { DAY_NAMES } from '@/data/labels';
 import { dayShort, timeShort, usd } from '@/lib/format';
@@ -17,6 +17,10 @@ const APPROVAL_TONE: Record<ApprovalMode, Tone> = {
   FULLY_AUTOMATED: 'success',
 };
 
+const RUN_TONE: Record<string, Tone> = { RUNNING: 'primary', SUCCEEDED: 'success', FAILED: 'danger' };
+const RUN_LABEL: Record<string, string> = { RUNNING: 'Running', SUCCEEDED: 'Done', FAILED: 'Failed' };
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 export function SeriesScreen() {
   const { db, act } = useApp();
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -26,8 +30,8 @@ export function SeriesScreen() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Content Series Studio</h1>
-          <p className="mt-1 text-xs text-muted">A series is the automation unit: niche, language, tone, visual style, schedule and budget.</p>
+          <h1 className="text-xl font-semibold tracking-tight">Series</h1>
+          <p className="mt-1 text-xs text-muted">A series sets the niche, language, tone, visual style, schedule and budget for the videos it makes.</p>
         </div>
         <Button variant="primary" onClick={() => setWizardOpen(true)}>
           <Plus className="h-4 w-4" /> New series
@@ -43,12 +47,12 @@ export function SeriesScreen() {
             <Panel key={s.id} className="overflow-hidden">
               <div className="relative h-24" style={{ background: s.accent }}>
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between">
-                  <div>
-                    <div className="text-sm font-semibold text-white">{s.name}</div>
-                    <div className="text-[11px] text-white/70">{s.nicheName}</div>
+                <div className="absolute bottom-3 left-4 right-4 flex flex-wrap items-end justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-white">{s.name}</div>
+                    <div className="truncate text-[11px] text-white/70">{s.nicheName}</div>
                   </div>
-                  <Badge tone={APPROVAL_TONE[s.approvalMode]}>{s.approvalMode.replace(/_/g, ' ')}</Badge>
+                  <Badge tone={APPROVAL_TONE[s.approvalMode]}>{APPROVAL_MODE_LABELS[s.approvalMode]}</Badge>
                 </div>
               </div>
 
@@ -74,7 +78,7 @@ export function SeriesScreen() {
                   ))}
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
                   <span className="flex items-center gap-1.5">
                     <CalendarClock className="h-3.5 w-3.5" />
                     {s.schedule.frequency === 'DAILY' ? 'Daily' : s.schedule.daysOfWeek.map((d) => DAY_NAMES[d]).join(' · ') || 'Weekly'} at {s.schedule.timeOfDay}
@@ -84,16 +88,14 @@ export function SeriesScreen() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-line pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                   <span className="flex items-center gap-2 text-[11px] text-muted">
                     <Workflow className="h-3.5 w-3.5" /> Automation
                     <Switch checked={s.automationEnabled} onChange={() => act('toggle-automation', () => api.series.toggleAutomation(s.id))} label={`Toggle automation for ${s.name}`} />
                   </span>
                   <div className="flex items-center gap-2">
-                    <Link to={`/scripts?series=${s.id}`}>
-                      <Button variant="ghost" size="sm">
-                        Scripts
-                      </Button>
+                    <Link to={`/scripts?series=${s.id}`} className={buttonClass('ghost', 'sm')}>
+                      Scripts
                     </Link>
                     <Button variant="secondary" size="sm" onClick={() => setSelected(s)}>
                       Details
@@ -176,7 +178,7 @@ function SeriesDetail({ series }: { series: Series }) {
             </span>
           </div>
           <Progress value={(spent / Math.max(1, series.budget.monthlyLimit)) * 100} tone={spent / Math.max(1, series.budget.monthlyLimit) > 0.8 ? 'warning' : 'primary'} />
-          <div className="mt-2 text-[11px] text-muted">Daily limit {usd(series.budget.dailyLimit, 0)} · enforced before every paid generation (FR-BILL-008)</div>
+          <div className="mt-2 text-[11px] text-muted">Daily limit {usd(series.budget.dailyLimit, 0)} · checked before every paid generation</div>
         </div>
       </section>
 
@@ -189,7 +191,7 @@ function SeriesDetail({ series }: { series: Series }) {
             <Link key={v.id} to={`/editor?video=${v.id}`} className="flex items-center gap-3 rounded-lg border border-line bg-panel2 px-3 py-2 text-xs transition hover:border-primary/40">
               <span className="h-8 w-12 shrink-0 rounded" style={{ background: v.accent }} />
               <span className="min-w-0 flex-1 truncate">{v.title}</span>
-              <Badge tone={v.productionStatus === 'READY' ? 'success' : v.productionStatus === 'FAILED' ? 'danger' : 'primary'}>{v.productionStatus}</Badge>
+              <Badge tone={PRODUCTION_TONE[v.productionStatus]}>{PRODUCTION_STATUS_LABELS[v.productionStatus]}</Badge>
             </Link>
           ))}
           {videos.length === 0 ? <div className="rounded-lg border border-line bg-panel2 px-3 py-4 text-center text-xs text-muted">No videos yet.</div> : null}
@@ -203,7 +205,7 @@ function SeriesDetail({ series }: { series: Series }) {
             <div key={r.id} className="rounded-lg border border-line bg-panel2 px-3 py-2">
               <div className="flex items-center justify-between text-xs">
                 <span>{r.trigger}</span>
-                <Badge tone={r.outcome === 'SUCCEEDED' ? 'success' : r.outcome === 'FAILED' ? 'danger' : 'primary'}>{r.outcome}</Badge>
+                <Badge tone={RUN_TONE[r.outcome] ?? 'neutral'}>{RUN_LABEL[r.outcome] ?? r.outcome}</Badge>
               </div>
               <div className="mt-1 text-[11px] text-muted">
                 {dayShort(r.startedAt)} {timeShort(r.startedAt)} · {r.note}
@@ -213,6 +215,8 @@ function SeriesDetail({ series }: { series: Series }) {
           {runs.length === 0 ? <div className="rounded-lg border border-line bg-panel2 px-3 py-4 text-center text-xs text-muted">No runs recorded.</div> : null}
         </div>
       </section>
+
+      <p className="text-[11px] text-muted">Videos made by this series: {plural(videos.length, 'video', 'videos')}.</p>
     </div>
   );
 }

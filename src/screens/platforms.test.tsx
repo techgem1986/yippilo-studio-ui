@@ -26,9 +26,10 @@ describe('PlatformsScreen', () => {
     renderPlatforms();
 
     expect(screen.getByRole('heading', { name: 'Social accounts' })).toBeInTheDocument();
-    expect(screen.getByText(/Google Cloud project/)).toBeInTheDocument();
-    expect(screen.getAllByText(/Meta developer app/)).toHaveLength(2);
-    expect(screen.getByText(/instagram_content_publish/)).toBeInTheDocument();
+    expect(screen.getByText(/sign in to Google and allow Yippilo to upload/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/sign in to (Facebook|Instagram)/i)).toHaveLength(2);
+    // Creator words only — no integration jargon on this screen (COPY-005).
+    expect(screen.queryByText(/OAuth|PKCE|googleapis|pages_show_list|MinIO|§/)).not.toBeInTheDocument();
   });
 
   it('shows the seeded accounts with their token health', () => {
@@ -46,8 +47,9 @@ describe('PlatformsScreen', () => {
 
     await user.click(screen.getAllByRole('button', { name: /add another account/i })[0]);
 
-    expect(await screen.findByText('Permissions requested')).toBeInTheDocument();
-    expect(screen.getByText('https://www.googleapis.com/auth/youtube.upload')).toBeInTheDocument();
+    expect(await screen.findByText('What you’re allowing')).toBeInTheDocument();
+    expect(screen.getByText('Upload videos to your channel')).toBeInTheDocument();
+    expect(screen.queryByText(/googleapis|PKCE/i)).not.toBeInTheDocument();
 
     await user.type(screen.getByRole('textbox'), 'Yippilo Labs');
     await user.click(screen.getByRole('button', { name: /authorize with google/i }));

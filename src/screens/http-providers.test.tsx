@@ -139,7 +139,7 @@ describe('HttpProvidersScreen', () => {
     expect(screen.getByText('Primary key')).toBeInTheDocument();
     expect(screen.getByText('sk-l••••••••-7890')).toBeInTheDocument();
     expect(screen.getAllByText('GPT-4o mini').length).toBeGreaterThan(0);
-    expect(screen.getByText('UNVALIDATED')).toBeInTheDocument();
+    expect(screen.getAllByText('Not checked yet').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/\$0\.02/).length).toBeGreaterThan(0);
     expect(document.body.textContent).not.toContain('sk-live');
     expect(httpClientMock.listProviders).toHaveBeenCalledTimes(1);
@@ -229,7 +229,7 @@ describe('HttpProvidersScreen', () => {
     await waitFor(() => expect(httpClientMock.validateCredential).toHaveBeenCalledWith('cred-1'));
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
-        /VALID — ElevenLabs models endpoint reachable \(key accepted; \/user returned HTTP 401/,
+        /Key works — ElevenLabs models endpoint reachable \(key accepted; \/user returned HTTP 401/,
       ),
     );
 
@@ -331,7 +331,7 @@ describe('HttpProvidersScreen', () => {
     );
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
-        'GPT-4o mini capabilities: TEXT, VIDEO (CONFIGURED).',
+        'GPT-4o mini capabilities: Text, Video clips (set by you).',
       ),
     );
   });
@@ -394,7 +394,7 @@ describe('HttpProvidersScreen', () => {
       screen.getByRole('button', { name: 'Probe health for Custom OpenAI-compatible' }),
     );
     await waitFor(() => expect(httpClientMock.probeProviderHealth).toHaveBeenCalledWith('prov-1'));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('HEALTHY · 42 ms'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Healthy · 42 ms'));
 
     await user.click(screen.getByRole('switch', { name: 'Toggle model GPT-4o mini' }));
     await waitFor(() => expect(httpClientMock.toggleModel).toHaveBeenCalledWith('model-text', false));

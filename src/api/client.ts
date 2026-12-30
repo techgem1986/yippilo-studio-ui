@@ -3,7 +3,7 @@
  * Every function mutates an in-memory copy of the seeded database and simulates latency.
  * This prototype is mock-only; the real backend transport is not implemented yet.
  */
-import { buildSeedDatabase, GRADIENTS } from '@/data/seed';
+import { buildEmptyDatabase, buildSeedDatabase, GRADIENTS } from '@/data/seed';
 import type {
   BillingMode,
   Capability,
@@ -24,7 +24,10 @@ import type {
   VideoScene,
 } from '@/data/types';
 
-let db: Database = buildSeedDatabase();
+/** The seeded demo studio. `admin@yippilo.local` always sees this one. */
+let seededDatabase: Database = buildSeedDatabase();
+/** The database for whoever is signed in right now. */
+let db: Database = seededDatabase;
 let seq = 1000;
 
 const nextId = (prefix: string) => `${prefix}-${++seq}`;
@@ -71,25 +74,31 @@ const seededAdmin: User = { ...db.user };
 
 /** Accounts created through the mock sign-up flow (in-memory, this browser session only). */
 const demoAccounts = new Map<string, User & { password: string }>();
+/** Each registered account gets its own empty studio, so demo data never leaks between accounts. */
+const accountDatabases = new Map<string, Database>();
 
 export const auth = {
   async login(email: string, password: string): Promise<void> {
     await sleep(320);
-    const account = demoAccounts.get(normaliseEmail(email));
+    const normalised = normaliseEmail(email);
+    const account = demoAccounts.get(normalised);
     if (account) {
       if (account.password !== password) throw new Error('Incorrect password.');
+      db = accountDatabases.get(normalised) ?? buildEmptyDatabase(account);
+      accountDatabases.set(normalised, db);
       db.user = { id: account.id, email: account.email, displayName: account.displayName, role: 'MEMBER' };
       return;
     }
-    if (normaliseEmail(email) !== seededAdmin.email) throw new Error(`Unknown local account. Use ${seededAdmin.email}`);
+    if (normalised !== seededAdmin.email) throw new Error(`Unknown local account. Use ${seededAdmin.email}`);
     if (password !== DEMO_PASSWORD) throw new Error('Incorrect password. Local demo password is “yippilo”.');
+    db = seededDatabase;
     db.user = { ...seededAdmin };
   },
 
   /**
    * POST /api/v1/auth/register — controlled registration. The mock mirrors the backend rules
    * (display name required, valid email, password ≥ 10 characters, unique address) and keeps the
-   * account in memory for this browser session only.
+   * account in memory for this browser session only. Every new account gets its own empty studio.
    */
   async register(email: string, password: string, displayName: string): Promise<User> {
     await sleep(380);
@@ -104,8 +113,12 @@ export const auth = {
       throw new Error('That email address is already registered.');
     }
     const account: User = { id: nextId('u'), email: normalised, displayName: name, role: 'MEMBER' };
+    const studio = buildEmptyDatabase(account);
+    studio.activity = [
+      { id: nextId('ev'), at: nowIso(), kind: 'SECURITY', message: `Account registered · ${normalised}` },
+    ];
     demoAccounts.set(normalised, { ...account, password });
-    pushActivity('SECURITY', `Account registered · ${normalised}`);
+    accountDatabases.set(normalised, studio);
     return account;
   },
 };
@@ -910,7 +923,9 @@ export const settings = {
   async resetWorkspace(): Promise<void> {
     await sleep(600);
     demoAccounts.clear();
-    db = buildSeedDatabase();
+    accountDatabases.clear();
+    seededDatabase = buildSeedDatabase();
+    db = seededDatabase;
   },
 };
 

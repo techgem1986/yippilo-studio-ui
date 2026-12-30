@@ -252,9 +252,12 @@ export function HttpScriptsScreen({ workspaceId }: { workspaceId: string | null 
 
   if (!workspaceId) {
     return (
-      <Panel className="p-6 text-xs text-muted">
-        Select a workspace to generate topics and work on scripts.
-      </Panel>
+      <div className="space-y-4">
+        <h1 className="text-xl font-semibold tracking-tight">Script studio</h1>
+        <Panel className="p-6 text-xs text-muted">
+          Select a workspace to generate topics and work on scripts.
+        </Panel>
+      </div>
     );
   }
 
@@ -268,6 +271,10 @@ export function HttpScriptsScreen({ workspaceId }: { workspaceId: string | null 
 
   return (
     <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">Script studio</h1>
+        <p className="mt-1 text-xs text-muted">Topics, scripts and the scene list that feeds your video.</p>
+      </div>
       {error ? (
         <div
           role="alert"
@@ -498,7 +505,7 @@ export function HttpScriptsScreen({ workspaceId }: { workspaceId: string | null 
                   {busy === 'reject' ? 'Rejecting…' : 'Reject script'}
                 </Button>
                 <span className="text-[10px] text-muted">
-                  Video project creation from approved scripts arrives in Phase 6 (FR-VID-001).
+                  Creating a video from an approved script is not available on this screen yet.
                 </span>
               </div>
             </div>
@@ -584,7 +591,7 @@ export function HttpScriptsScreen({ workspaceId }: { workspaceId: string | null 
           ) : null}
           {metadata ? (
             <Panel>
-              <PanelHeader title="Platform metadata" subtitle="Persisted on the script (FR-CONT-012)" />
+              <PanelHeader title="Platform metadata" subtitle="Saved with the script." />
               <div className="space-y-2 p-3 text-[11px]">
                 {metadataEntries.map(([label, section]) => (
                   <div key={label} className="rounded-lg border border-line bg-panel2 p-2.5">

@@ -1,6 +1,6 @@
 import api from '@/api/client';
 import { Badge, Button, Drawer } from '@/components/ui';
-import { PUBLISHING_TONE } from '@/data/labels';
+import { APPROVAL_STATUS_LABELS, PLATFORM_LABELS, PUBLISHING_STATUS_LABELS, PUBLISHING_TONE } from '@/data/labels';
 import type { PublishingJob } from '@/data/types';
 import { dtShort, relative } from '@/lib/format';
 import { useApp } from '@/store/app-context';
@@ -18,7 +18,7 @@ export function JobDrawer({ job, onClose }: { job: PublishingJob | null; onClose
       onClose={onClose}
       width="w-[440px]"
       title={video?.title ?? job.caption}
-      subtitle={`${job.platform} · ${dtShort(job.scheduledAt)}`}
+      subtitle={`${PLATFORM_LABELS[job.platform]} · ${dtShort(job.scheduledAt)}`}
       footer={
         <>
           {job.approvalStatus === 'PENDING' ? (
@@ -29,7 +29,7 @@ export function JobDrawer({ job, onClose }: { job: PublishingJob | null; onClose
                 onClick={async () => {
                   const result = await act('reject-job', () => api.publishing.reject(job.id));
                   if (!result.ok) return;
-                  toast('Publishing job rejected', 'WARNING');
+                  toast('Post removed from the queue', 'WARNING');
                   onClose();
                 }}
               >
@@ -41,7 +41,7 @@ export function JobDrawer({ job, onClose }: { job: PublishingJob | null; onClose
                 onClick={async () => {
                   const result = await act('approve-job', () => api.publishing.approve(job.id));
                   if (!result.ok) return;
-                  toast(`${job.id} approved → ${job.platform}`, 'SUCCESS');
+                  toast(`${video?.title ?? 'Your post'} scheduled for ${PLATFORM_LABELS[job.platform]}`, 'SUCCESS');
                   onClose();
                 }}
               >
@@ -56,10 +56,10 @@ export function JobDrawer({ job, onClose }: { job: PublishingJob | null; onClose
               onClick={async () => {
                 const result = await act('retry-job', () => api.publishing.retry(job.id));
                 if (!result.ok) return;
-                toast('Retry requested — remote state reconciled first', 'INFO');
+                toast('Retry requested — we checked the platform first', 'INFO');
               }}
             >
-              Retry safely
+              Try again
             </Button>
           ) : null}
           {job.status === 'SCHEDULED' || job.status === 'APPROVAL_REQUIRED' ? (
@@ -69,11 +69,11 @@ export function JobDrawer({ job, onClose }: { job: PublishingJob | null; onClose
               onClick={async () => {
                 const result = await act('cancel-job', () => api.publishing.cancel(job.id));
                 if (!result.ok) return;
-                toast('Publishing job cancelled', 'INFO');
+                toast('Post cancelled', 'INFO');
                 onClose();
               }}
             >
-              Cancel job
+              Cancel post
             </Button>
           ) : null}
         </>
@@ -81,9 +81,11 @@ export function JobDrawer({ job, onClose }: { job: PublishingJob | null; onClose
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={PUBLISHING_TONE[job.status]}>{job.status}</Badge>
-          <Badge tone={job.approvalStatus === 'APPROVED' ? 'success' : job.approvalStatus === 'PENDING' ? 'warning' : 'neutral'}>{job.approvalStatus}</Badge>
-          <Badge tone="neutral">{job.platform}</Badge>
+          <Badge tone={PUBLISHING_TONE[job.status]}>{PUBLISHING_STATUS_LABELS[job.status]}</Badge>
+          <Badge tone={job.approvalStatus === 'APPROVED' ? 'success' : job.approvalStatus === 'PENDING' ? 'warning' : 'neutral'}>
+            {APPROVAL_STATUS_LABELS[job.approvalStatus]}
+          </Badge>
+          <Badge tone="neutral">{PLATFORM_LABELS[job.platform]}</Badge>
         </div>
 
         <div>

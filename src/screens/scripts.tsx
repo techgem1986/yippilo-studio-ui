@@ -1,11 +1,13 @@
 import { Lightbulb, Plus, RefreshCw, Sparkles } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '@/api/client';
 import { ScriptSide } from '@/components/scripts/script-side';
 import { Badge, Button, Panel, PanelHeader, Select, Textarea } from '@/components/ui';
+import { SCRIPT_STATUS_LABELS, TOPIC_STATUS_LABELS } from '@/data/labels';
 import type { Script } from '@/data/types';
 import { hoursMinutes } from '@/lib/format';
+import { clearScriptDraft, readScriptDraft, writeScriptDraft } from '@/lib/script-draft';
 import { useApp } from '@/store/app-context';
 
 const STATUS_TONE = { DRAFT: 'warning', APPROVED: 'success', REJECTED: 'danger' } as const;
@@ -27,8 +29,24 @@ export function ScriptsScreen() {
   const activeTopicId = topicId ?? script?.topicId ?? null;
 
   const draftKey = script ? `${script.id}:${script.version}` : '';
-  const body = draft.key === draftKey ? draft.text : (script?.body ?? '');
-  const setBody = (text: string) => setDraft({ key: draftKey, text });
+  /** A draft saved before navigating away is restored on return (FLOW-004). */
+  const persisted = draftKey ? readScriptDraft(draftKey) : undefined;
+  const body = draft.key === draftKey ? draft.text : (persisted ?? script?.body ?? '');
+  const setBody = (text: string) => {
+    setDraft({ key: draftKey, text });
+    if (draftKey) writeScriptDraft(draftKey, text);
+  };
+  const dirty = Boolean(script && body !== script.body);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
 
   const words = body.trim().split(/\s+/).filter(Boolean).length;
   const duration = Math.max(1, Math.round(words / 2.5));
@@ -45,7 +63,11 @@ export function ScriptsScreen() {
   async function saveDraft() {
     if (!script) return;
     const result = await act('save-script', () => api.scripts.update(script.id, body));
-    if (result.ok) toast('Script saved — scene breakdown refreshed', 'SUCCESS');
+    if (result.ok) {
+      clearScriptDraft(draftKey);
+      setDraft({ key: '', text: '' });
+      toast('Script saved — scene breakdown refreshed', 'SUCCESS');
+    }
   }
 
   async function makeVideo() {
@@ -58,25 +80,32 @@ export function ScriptsScreen() {
   }
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[300px_minmax(0,1fr)_360px]">
-      <Panel>
-        <PanelHeader title="Topics" subtitle={`${topics.length} in this series`} action={<Lightbulb className="h-4 w-4 text-muted" />} />
-        <div className="space-y-2 p-3">
-          <Select
-            className="h-9 text-xs"
-            value={seriesFilter}
-            onChange={(e) => {
-              setParams({ series: e.target.value });
-              setScriptId(null);
-              setTopicId(null);
-            }}
-          >
-            {db.series.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">Script studio</h1>
+        <p className="mt-1 text-xs text-muted">Pick a topic, write or generate the script, and the scene list builds itself.</p>
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-[300px_minmax(0,1fr)_360px]">
+        <Panel className="min-w-0">
+          <PanelHeader title="Topics" subtitle={`${topics.length} in this series`} action={<Lightbulb className="h-4 w-4 text-muted" />} />
+          <div className="space-y-2 p-3">
+            <Select
+              aria-label="Series"
+              className="h-9 text-xs"
+              value={seriesFilter}
+              onChange={(e) => {
+                setParams({ series: e.target.value });
+                setScriptId(null);
+                setTopicId(null);
+              }}
+            >
+              {db.series.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
           <Button variant="secondary" className="w-full justify-center" onClick={() => act('topics', () => api.topics.generate(seriesFilter))} disabled={isBusy('topics')}>
             {isBusy('topics') ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             Generate topics
@@ -102,7 +131,7 @@ export function ScriptsScreen() {
                   </div>
                 </button>
                 <div className="mt-2 flex items-center justify-between">
-                  <Badge tone={topic.status === 'USED' ? 'success' : topic.status === 'SELECTED' ? 'primary' : 'neutral'}>{topic.status}</Badge>
+                  <Badge tone={topic.status === 'USED' ? 'success' : topic.status === 'SELECTED' ? 'primary' : 'neutral'}>{TOPIC_STATUS_LABELS[topic.status]}</Badge>
                   {linked ? (
                     <Button variant="ghost" size="sm" onClick={() => setScriptId(linked.id)}>
                       Open
@@ -121,11 +150,11 @@ export function ScriptsScreen() {
       </Panel>
 
       {script ? (
-        <Panel>
+        <Panel className="min-w-0">
           <PanelHeader
             title={script.title}
             subtitle={`${db.series.find((s) => s.id === script.seriesId)?.name ?? 'Series'} · topic ${db.topics.find((t) => t.id === script.topicId)?.angle ?? '—'}`}
-            action={<Badge tone={STATUS_TONE[script.status]}>{script.status}</Badge>}
+            action={<Badge tone={STATUS_TONE[script.status]}>{SCRIPT_STATUS_LABELS[script.status]}</Badge>}
           />
           <div className="px-4 py-3">
             <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-muted">
@@ -139,6 +168,7 @@ export function ScriptsScreen() {
             </div>
 
             <Textarea
+              aria-label="Script text"
               rows={22}
               value={body}
               onChange={(e) => setBody(e.target.value)}
@@ -150,6 +180,11 @@ export function ScriptsScreen() {
               <Button variant="secondary" size="sm" onClick={saveDraft} disabled={isBusy('save-script')}>
                 Save changes
               </Button>
+              {dirty ? (
+                <span role="status" className="text-[10px] font-medium text-warning">
+                  Unsaved changes
+                </span>
+              ) : null}
               <Button
                 variant="secondary"
                 size="sm"
@@ -183,7 +218,7 @@ export function ScriptsScreen() {
                   disabled={script.status === 'APPROVED'}
                   onClick={async () => {
                     const result = await act('approve', () => api.scripts.approve(script.id));
-                    if (result.ok) toast('Script approved (FR-CONT-010)', 'SUCCESS');
+                    if (result.ok) toast('Script approved — you can create the video now', 'SUCCESS');
                   }}
                 >
                   Approve
@@ -206,13 +241,12 @@ export function ScriptsScreen() {
             </div>
 
             <p className="mt-3 text-[11px] leading-relaxed text-muted">
-              The scene breakdown on the right is derived from <span className="font-mono">[SCENE n]</span> blocks and becomes the initial
-              scene manifest for the video project (§5.5).
+              Each <span className="font-mono">[SCENE n]</span> block becomes a scene in your video — the list on the right updates as you type.
             </p>
           </div>
         </Panel>
       ) : (
-        <Panel>
+        <Panel className="min-w-0">
           <div className="px-6 py-12 text-center">
             <div className="text-sm font-semibold">No script selected</div>
             <p className="mx-auto mt-1 max-w-sm text-xs text-muted">
@@ -223,7 +257,8 @@ export function ScriptsScreen() {
       )}
 
 
-      <div>{script ? <ScriptSide script={script} /> : null}</div>
+      <div className="min-w-0">{script ? <ScriptSide script={script} /> : null}</div>
+      </div>
     </div>
   );
 }

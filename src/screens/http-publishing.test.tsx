@@ -189,7 +189,7 @@ describe('HttpPublishingScreen', () => {
 
     await user.type(screen.getByLabelText('Title'), 'Launch Trailer');
     await user.type(screen.getByLabelText('Caption'), 'Watch the launch #demo');
-    await user.click(screen.getByRole('button', { name: 'Schedule publish' }));
+    await user.click(screen.getByRole('button', { name: 'Schedule post' }));
 
     await waitFor(() => expect(httpClientMock.createPublishingJob).toHaveBeenCalledTimes(1));
     const payload = httpClientMock.createPublishingJob.mock.calls[0][0];

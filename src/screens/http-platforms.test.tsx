@@ -130,7 +130,7 @@ describe('HttpPlatformsScreen', () => {
     expect(screen.getByText('EXPIRED')).toBeInTheDocument();
     expect(screen.getByText(/TOKEN_EXPIRED: reconnect required/)).toBeInTheDocument();
     expect(screen.getByText(/2 accounts · 1 authorized/)).toBeInTheDocument();
-    expect(screen.getByText('TEMPORARY_SIGNED_HOSTING')).toBeInTheDocument();
+    expect(screen.getByText('Temporary secure link')).toBeInTheDocument();
     expect(screen.getByText('ready')).toBeInTheDocument();
     expect(screen.getByText('Media delivery reachability was verified.')).toBeInTheDocument();
     // Facebook has no account yet; Instagram needs attention; YouTube is connected.
@@ -406,7 +406,7 @@ describe('HttpPlatformsScreen', () => {
     await screen.findByText('Creator Channel');
 
     await user.click(screen.getByRole('button', { name: 'Change' }));
-    await user.click(screen.getByRole('button', { name: /Direct public HTTPS storage/ }));
+    await user.click(screen.getByRole('button', { name: /Public link to your storage/ }));
     await user.type(screen.getByLabelText(/Public base URL/), 'https://media.example.com');
     const ttl = screen.getByLabelText(/Signed URL lifetime/);
     await user.clear(ttl);
@@ -422,7 +422,7 @@ describe('HttpPlatformsScreen', () => {
     );
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
-        'Media delivery set to DIRECT_PUBLIC_HTTPS.',
+        'How your video reaches the platform set to “Public link to your storage”.',
       ),
     );
     // Reloaded configuration reflects what the backend persisted.

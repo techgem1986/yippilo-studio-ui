@@ -4,8 +4,10 @@ import { Link } from 'react-router-dom';
 import api from '@/api/client';
 import { ConnectModal } from '@/components/platforms/connect-modal';
 import { Badge, Button, Panel, PanelHeader, type Tone } from '@/components/ui';
+import { AUTHORIZATION_STATUS_LABELS } from '@/data/labels';
 import { MEDIA_DELIVERY_MODES, PLATFORM_META, PLATFORM_ORDER, type MediaDeliveryMode } from '@/data/platforms';
 import type { Platform } from '@/data/types';
+import { readableMonogram } from '@/lib/color';
 import { dayShort, num, relative } from '@/lib/format';
 import { useApp } from '@/store/app-context';
 
@@ -32,7 +34,9 @@ export function PlatformsScreen() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Social accounts</h1>
-          <p className="mt-1 text-xs text-muted">OAuth onboarding for the publishing destinations · {accounts.length} accounts · {connected.length} authorized</p>
+          <p className="mt-1 text-xs text-muted">
+            Connect the accounts you post to — each one takes about a minute. {accounts.length} accounts · {connected.length} connected
+          </p>
         </div>
         <Button variant="primary" onClick={() => setModal({ platform: 'YOUTUBE', mode: 'new' })}>
           <Link2 className="h-4 w-4" /> Connect an account
@@ -48,9 +52,18 @@ export function PlatformsScreen() {
             <Panel key={platform} className="flex flex-col p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-3">
-                  <span className="grid h-9 w-9 place-items-center rounded-lg text-xs font-bold text-white" style={{ background: meta.accent }}>
-                    {meta.label.slice(0, 2).toUpperCase()}
-                  </span>
+                  {(() => {
+                    const mono = readableMonogram(meta.accent);
+                    return (
+                      <span
+                        aria-hidden="true"
+                        className="grid h-9 w-9 place-items-center rounded-lg text-xs font-bold"
+                        style={{ background: mono.background, color: mono.foreground }}
+                      >
+                        {meta.label.slice(0, 2).toUpperCase()}
+                      </span>
+                    );
+                  })()}
                   <div>
                     <div className="text-sm font-semibold leading-tight">{meta.label}</div>
                     <div className="text-[11px] text-muted">
@@ -115,9 +128,9 @@ export function PlatformsScreen() {
       <Panel className="overflow-hidden">
         <PanelHeader
           title="Connected accounts"
-          subtitle="OAuth and token status are simulated in this prototype; expired accounts are blocked from publishing (FR-SOC-010)"
+          subtitle="A connection that has expired is paused until you reconnect it."
           action={
-            <Link to="/calendar" className="text-[11px] text-primary">
+            <Link to="/calendar" className="inline-flex min-h-6 items-center text-[11px] text-primary">
               Publishing calendar
             </Link>
           }
@@ -129,10 +142,10 @@ export function PlatformsScreen() {
                 <th>Platform</th>
                 <th>Account</th>
                 <th>Type</th>
-                <th>External ID</th>
+                <th>Account ID</th>
                 <th className="text-right">Followers</th>
-                <th>Authorization</th>
-                <th>Token</th>
+                <th>Connection</th>
+                <th>Access</th>
                 <th />
               </tr>
             </thead>
@@ -153,7 +166,7 @@ export function PlatformsScreen() {
                     <td className="font-mono text-[11px] text-muted">{account.externalAccountId}</td>
                     <td className="text-right">{num(account.followers)}</td>
                     <td>
-                      <Badge tone={AUTH_TONE[account.authorizationStatus]}>{account.authorizationStatus}</Badge>
+                      <Badge tone={AUTH_TONE[account.authorizationStatus]}>{AUTHORIZATION_STATUS_LABELS[account.authorizationStatus]}</Badge>
                     </td>
                     <td className="text-[11px]">
                       {expired ? (
@@ -208,7 +221,7 @@ export function PlatformsScreen() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel>
-          <PanelHeader title="Media delivery" subtitle="§3.2 — a file on local MinIO cannot be fetched by Meta or YouTube, so it needs a gateway" />
+          <PanelHeader title="How your video reaches YouTube" subtitle="YouTube, Facebook and Instagram fetch the finished video from a link they can reach." />
           <div className="space-y-2 px-4 py-4">
             {MEDIA_DELIVERY_MODES.map((mode) => (
               <button
@@ -233,14 +246,14 @@ export function PlatformsScreen() {
               </button>
             ))}
             <p className="pt-1 text-[11px] leading-relaxed text-muted">
-              Independent of the mode, publishing generates an expiring URL, validates that the platform can fetch it, and revokes access
-              once the upload completes.
+              Whichever option you choose, we create a link that expires, check the platform can fetch it, and revoke access once the post is
+              live.
             </p>
           </div>
         </Panel>
 
         <Panel>
-          <PanelHeader title="Publishing readiness" subtitle="A destination is ready when at least one account is authorized and media delivery is configured" />
+          <PanelHeader title="Publishing readiness" subtitle="A destination is ready when at least one account is connected." />
           <div className="divide-y divide-line/70">
             {PLATFORM_ORDER.map((platform) => {
               const meta = PLATFORM_META[platform];
@@ -254,9 +267,9 @@ export function PlatformsScreen() {
                     <div className="text-xs font-medium">{meta.label}</div>
                     <div className="text-[11px] text-muted">
                       {state === 'READY'
-                        ? `${live.length} authorized account${live.length > 1 ? 's' : ''} · ${meta.capabilities.reels}`
+                        ? `${live.length} connected ${live.length === 1 ? 'account' : 'accounts'} · ${meta.capabilities.reels}`
                         : state === 'TOKEN_EXPIRED'
-                          ? 'reconnect the account to resume publishing'
+                          ? 'reconnect the account to resume posting'
                           : 'no account connected yet'}
                     </div>
                   </div>
@@ -267,9 +280,8 @@ export function PlatformsScreen() {
               );
             })}
             <div className="px-4 py-3 text-[11px] leading-relaxed text-muted">
-              Readiness is necessary but not sufficient: a publishing job still respects the series approval mode (script → video →
-              publishing), the workspace budget and platform rate limits. Jobs that fail are retried only after the remote state is
-              reconciled.
+              Even when a destination is ready, your series approval mode and daily budget still apply. When a post fails we check the
+              platform before trying again, so nothing is posted twice.
             </div>
           </div>
         </Panel>

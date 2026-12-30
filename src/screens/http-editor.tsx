@@ -24,6 +24,7 @@ import {
   Progress,
   Select,
   Textarea,
+  buttonClass,
   type Tone,
 } from '@/components/ui';
 import { mmss } from '@/lib/format';
@@ -366,20 +367,19 @@ export function HttpEditorScreen() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Link to="/videos" aria-label="Back to library">
-          <Button variant="ghost" size="icon" title="Back to library">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+        <Link to="/videos" aria-label="Back to video library" className={buttonClass('ghost', 'icon', 'shrink-0')}>
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </Link>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-semibold tracking-tight">
-            {project?.title ?? 'Video Editor'}
-          </h1>
+          <h1 className="truncate text-xl font-semibold tracking-tight">Video editor</h1>
           {project ? (
-            <div className="mt-0.5 truncate text-[11px] text-muted">
-              {project.scenes.length} scenes · {mmss(totalDuration)} · {project.aspectRatio} ·{' '}
-              {project.resolution} @ {project.fps}fps · manifest rev {project.manifestRevision}
-            </div>
+            <>
+              <h2 className="mt-0.5 truncate text-sm font-medium">{project.title}</h2>
+              <div className="truncate text-[11px] text-muted">
+                {project.scenes.length} scenes · {mmss(totalDuration)} · {project.aspectRatio} ·{' '}
+                {project.resolution} @ {project.fps}fps · manifest rev {project.manifestRevision}
+              </div>
+            </>
           ) : null}
         </div>
         {project ? (

@@ -9,19 +9,16 @@ export function RoutingTable() {
 
   return (
     <Panel>
-      <PanelHeader
-        title="Model routing"
-        subtitle="PUT /models/task-mapping · capability check happens before every generation (§5.4)"
-      />
+      <PanelHeader title="Model routing" subtitle="Pick which AI does each job. If it fails we stop instead of quietly switching." />
       <div className="overflow-x-auto">
-        <table className="table-base">
+        <table className="table-base table-fixed">
           <thead>
             <tr>
               <th>Task</th>
               <th>Primary model</th>
               <th>Fallback</th>
-              <th className="w-24">Timeout</th>
-              <th className="w-20">Retries</th>
+              <th className="hidden w-24 sm:table-cell">Timeout</th>
+              <th className="hidden w-20 sm:table-cell">Retries</th>
             </tr>
           </thead>
           <tbody>
@@ -62,10 +59,10 @@ function MappingRow({
     <tr className="hover:bg-panel2/50">
       <td>
         <div className="text-xs font-medium">{TASK_LABELS[mapping.task]}</div>
-        <div className="text-[10px] text-muted">{mapping.task}</div>
       </td>
       <td>
         <Select
+          aria-label={`Primary model for ${TASK_LABELS[mapping.task]}`}
           className="h-8 text-xs"
           value={mapping.modelId ?? ''}
           onChange={(e) => onChange(e.target.value || null)}
@@ -80,6 +77,7 @@ function MappingRow({
       </td>
       <td>
         <Select
+          aria-label={`Fallback model for ${TASK_LABELS[mapping.task]}`}
           className="h-8 text-xs"
           value={mapping.fallbackModelId ?? ''}
           onChange={(e) => onChange(mapping.modelId, e.target.value || null)}
@@ -94,8 +92,8 @@ function MappingRow({
             ))}
         </Select>
       </td>
-      <td className="text-xs text-muted">{mapping.timeoutSeconds}s</td>
-      <td className="text-xs text-muted">{mapping.maxRetries}</td>
+      <td className="hidden text-xs text-muted sm:table-cell">{mapping.timeoutSeconds}s</td>
+      <td className="hidden text-xs text-muted sm:table-cell">{mapping.maxRetries}</td>
     </tr>
   );
 }

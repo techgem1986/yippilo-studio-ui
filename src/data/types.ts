@@ -416,13 +416,13 @@ export interface Database {
 }
 
 export const TASK_LABELS: Record<TaskType, string> = {
-  TOPIC_IDEATION: 'Topic ideation',
-  SCRIPT_GENERATION: 'Script generation',
-  IMAGE_GENERATION: 'Image generation',
-  VIDEO_GENERATION: 'AI video clips',
-  VOICE_GENERATION: 'Voice narration',
-  SPEECH_TO_TEXT: 'Speech recognition',
-  MUSIC_GENERATION: 'Background music',
+  TOPIC_IDEATION: 'Writing topic ideas',
+  SCRIPT_GENERATION: 'Writing the script',
+  IMAGE_GENERATION: 'Making images',
+  VIDEO_GENERATION: 'Making video clips',
+  VOICE_GENERATION: 'Reading the voice-over',
+  SPEECH_TO_TEXT: 'Turning speech into text',
+  MUSIC_GENERATION: 'Making background music',
 };
 
 export const PLATFORM_LABELS: Record<Platform, string> = {
@@ -432,9 +432,9 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
 };
 
 export const APPROVAL_MODE_LABELS: Record<ApprovalMode, string> = {
-  FULLY_CONTROLLED: 'Fully controlled (manual script / video / publishing)',
-  AI_WITH_REVIEW: 'AI production, manual video review',
-  REVIEW_BEFORE_PUBLISH: 'Automatic production, review before publishing',
+  FULLY_CONTROLLED: 'Fully controlled',
+  AI_WITH_REVIEW: 'AI with review',
+  REVIEW_BEFORE_PUBLISH: 'Review before publishing',
   FULLY_AUTOMATED: 'Fully automated',
 };
 

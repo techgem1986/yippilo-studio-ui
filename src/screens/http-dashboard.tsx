@@ -7,6 +7,26 @@ import { Badge, Button, Panel, PanelHeader, StatTile, type Tone } from '@/compon
 import { PLATFORM_META } from '@/data/platforms';
 import { dtShort } from '@/lib/format';
 
+/** Backend audit codes → creator words (COPY-008). */
+const EVENT_LABELS: Record<string, string> = {
+  SOCIAL_ACCOUNT_CONNECTED: 'Social account connected',
+  SOCIAL_ACCOUNT_DISCONNECTED: 'Social account disconnected',
+  SOCIAL_OAUTH_APP_CONFIGURED: 'Social app set up',
+  PROVIDER_REGISTERED: 'AI provider added',
+  PROVIDER_CREDENTIAL_VALIDATED: 'AI key tested',
+  SERIES_CREATED: 'Series created',
+  SCRIPT_GENERATED: 'Script written',
+  VIDEO_CREATED: 'Video created',
+  RENDER_FINISHED: 'Video rendered',
+  PUBLISHING_JOB_CREATED: 'Post scheduled',
+  PUBLISHING_JOB_PUBLISHED: 'Post published',
+};
+const eventLabel = (kind: string) => {
+  if (EVENT_LABELS[kind]) return EVENT_LABELS[kind];
+  const words = kind.toLowerCase().replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
 const HEALTH_TONE: Record<string, Tone> = {
   HEALTHY: 'success',
   DEGRADED: 'warning',
@@ -231,7 +251,7 @@ export function HttpDashboardScreen({ workspaceId }: { workspaceId: string | nul
         <div className="divide-y divide-line/70">
           {(summary?.recentActivity ?? []).map((event) => (
             <div key={event.id} className="flex items-start gap-3 px-4 py-2.5">
-              <Badge tone="neutral">{event.kind}</Badge>
+              <Badge tone="neutral">{eventLabel(event.kind)}</Badge>
               <span className="min-w-0 flex-1 text-[11px] text-muted">{event.message}</span>
               <span className="text-[10px] text-muted">{dtShort(event.at)}</span>
             </div>

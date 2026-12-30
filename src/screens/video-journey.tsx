@@ -348,13 +348,15 @@ export function VideoJourney({ workspaceId }: { workspaceId: string | null }) {
     }
   }
 
-  const steps = ['Choose a script', 'Create your video', 'Plan your post', 'Review & schedule'];
+  const steps = ['Choose a script', 'Create your video', 'Plan your post', 'Schedule post'];
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-primary">Your creative journey</p>
-        <h1 className="mt-1 text-xl font-semibold">From script to scheduled video</h1>
-        <p className="mt-1 text-xs text-muted">Take it one step at a time. Your existing studio tools are always available.</p>
+        <h1 className="mt-1 text-xl font-semibold">Create a video</h1>
+        <p className="mt-1 text-xs text-muted">
+          From script to scheduled video — take it one step at a time. Your existing studio tools are always available.
+        </p>
       </div>
       <ol aria-label="Journey progress" className="grid gap-2 sm:grid-cols-4">
         {steps.map((label, index) => (
@@ -370,8 +372,8 @@ export function VideoJourney({ workspaceId }: { workspaceId: string | null }) {
           {error ? <div role="alert" className="rounded-lg border border-danger/30 bg-danger/10 p-3 text-xs text-danger">{error}</div> : null}
           {completed ? (
             <div className="space-y-3">
-              <h2 className="text-lg font-semibold">{completed === 'APPROVAL_REQUIRED' ? 'Ready for approval' : completed === 'SCHEDULED' ? 'Your video is scheduled' : 'Publishing job found'}</h2>
-              <p className="text-sm text-muted">{completed === 'APPROVAL_REQUIRED' ? 'Your post is waiting for approval before it can publish.' : completed === 'SCHEDULED' ? 'Your post has been added to the publishing calendar.' : `The publishing job is ${completed.toLowerCase()}. Check the calendar for details.`}</p>
+              <h2 className="text-lg font-semibold">{completed === 'APPROVAL_REQUIRED' ? 'Ready for approval' : completed === 'SCHEDULED' ? 'Your video is scheduled' : 'Post already scheduled'}</h2>
+              <p className="text-sm text-muted">{completed === 'APPROVAL_REQUIRED' ? 'Your post is waiting for approval before it can publish.' : completed === 'SCHEDULED' ? 'Your post has been added to the publishing calendar.' : `This post is already ${completed.toLowerCase()}. Check the publishing calendar for details.`}</p>
               <div className="flex flex-wrap items-center gap-3">
                 <Link className="text-sm text-primary underline" to="/calendar">View publishing calendar</Link>
                 <Button onClick={() => {
@@ -406,7 +408,7 @@ export function VideoJourney({ workspaceId }: { workspaceId: string | null }) {
               </Field>
               <div className="flex flex-wrap items-center gap-3">
                 <Button variant="primary" disabled={busy || !selectedScript} onClick={() => void createProject()}>{busy ? 'Creating…' : 'Create video and generate visuals'}</Button>
-                <Link className="text-sm text-primary underline" to="/scripts">Create or approve a script</Link>
+                <Link className="inline-flex min-h-6 items-center text-sm text-primary underline" to="/scripts">Create or approve a script</Link>
               </div>
               {videoList.length ? <Field label="Or continue an existing video">
                 <Select value="" onChange={(event) => { if (event.target.value) { setParams({ video: event.target.value, visuals: visualKind }); setStep(2); } }}>
@@ -454,7 +456,11 @@ export function VideoJourney({ workspaceId }: { workspaceId: string | null }) {
                 {apiMode === 'http' ? <>
                   <Field label="Post title"><Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Defaults to video title" /></Field>
                   <Field label="Privacy"><Select value={privacy} onChange={(event) => setPrivacy(event.target.value as PublishingPrivacyDto)}><option value="PRIVATE">Private</option><option value="UNLISTED" disabled={account?.platform === 'INSTAGRAM'}>Unlisted</option><option value="PUBLIC">Public</option></Select></Field>
-                </> : null}
+                </> : (
+                  <p className="text-[11px] leading-relaxed text-muted sm:col-span-2">
+                    Post title and privacy are set when you schedule through the local backend.
+                  </p>
+                )}
                 <Field label="Publishing approval"><Select value={requireApproval ? 'yes' : 'no'} onChange={(event) => setRequireApproval(event.target.value === 'yes')}><option value="yes">Require approval</option><option value="no">Publish automatically</option></Select></Field>
                 <div className="sm:col-span-2"><Field label="Caption / description"><Textarea rows={3} value={caption} onChange={(event) => setCaption(event.target.value)} /></Field></div>
               </div>
@@ -472,7 +478,7 @@ export function VideoJourney({ workspaceId }: { workspaceId: string | null }) {
                 <div><dt className="text-muted">Caption</dt><dd className="whitespace-pre-wrap">{caption || 'Not set'}</dd></div>
                 <div><dt className="text-muted">Approval</dt><dd>{requireApproval ? 'Required before publishing' : 'Publish automatically'}</dd></div>
               </dl>
-              <div className="flex gap-2"><Button variant="ghost" onClick={() => setStep(3)} disabled={busy}>Back</Button><Button variant="primary" onClick={() => void schedule()} disabled={busy}>{busy ? 'Scheduling…' : 'Schedule video'}</Button></div>
+              <div className="flex gap-2"><Button variant="ghost" onClick={() => setStep(3)} disabled={busy}>Back</Button><Button variant="primary" onClick={() => void schedule()} disabled={busy}>{busy ? 'Scheduling…' : 'Schedule post'}</Button></div>
             </div>
           )}
         </Panel>

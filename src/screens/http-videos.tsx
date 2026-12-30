@@ -8,7 +8,7 @@ import type {
 } from '@/api/contracts';
 import { describeHttpError } from '@/api/http-client';
 import { httpClient } from '@/api/transport';
-import { Badge, Button, Field, Input, Panel, PanelHeader, Select, type Tone } from '@/components/ui';
+import { Badge, Button, Field, Input, Panel, PanelHeader, Select, buttonClass, type Tone } from '@/components/ui';
 import { mmss } from '@/lib/format';
 
 const STATUS_TONE: Record<VideoProductionStatusDto, Tone> = {
@@ -245,10 +245,12 @@ export function HttpVideosScreen({
                     {latest?.failedReason ? ` — ${latest.failedReason}` : ''}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
-                    <Link to={`/editor?video=${video.id}`} aria-label={`Open editor ${video.title}`}>
-                      <Button size="sm" variant="primary">
-                        Open editor
-                      </Button>
+                    <Link
+                      to={`/editor?video=${video.id}`}
+                      aria-label={`Open ${video.title} in the editor`}
+                      className={buttonClass('primary', 'sm')}
+                    >
+                      Open editor
                     </Link>
                     {ready ? (
                       <a

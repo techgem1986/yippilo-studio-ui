@@ -42,7 +42,10 @@ test.describe('@phase-1 prototype startup smoke', () => {
     await page.getByLabel('Confirm password').fill('e2e-long-enough-password');
     await page.getByRole('button', { name: 'Create account' }).click();
 
-    await expect(page.getByRole('heading', { name: /welcome back, E2E Creator/i })).toBeVisible({ timeout: 15000 });
+    // A brand-new account gets its own empty studio, greeted as a first run (FLOW-001).
+    await expect(page.getByRole('heading', { name: /welcome, E2E Creator/i })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Start here' })).toBeVisible();
+    await expect(page.getByText('USB-C cables that quietly throttle your laptop')).toHaveCount(0);
   });
 
   test('navigates to the provider hub and renders provider cards', async ({ page }) => {
@@ -52,7 +55,7 @@ test.describe('@phase-1 prototype startup smoke', () => {
 
     await page.goto('/providers');
 
-    await expect(page.getByRole('heading', { name: 'AI Providers' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'AI providers' })).toBeVisible();
     await expect(page.getByText('Google Gemini').first()).toBeVisible();
   });
 });

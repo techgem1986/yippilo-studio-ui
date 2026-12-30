@@ -4,6 +4,7 @@ import api from '@/api/client';
 import { Badge, Button, Field, Input, Modal } from '@/components/ui';
 import { PLATFORM_META } from '@/data/platforms';
 import type { Platform } from '@/data/types';
+import { readableMonogram } from '@/lib/color';
 import { useApp } from '@/store/app-context';
 
 type Step = 'consent' | 'authorizing' | 'done';
@@ -48,7 +49,7 @@ export function ConnectModal({ open, platform, mode, onClose }: { open: boolean;
       onClose={reset}
       width="max-w-xl"
       title={mode === 'new' ? `Connect another ${meta.label} account` : `Connect ${meta.label}`}
-      subtitle={`Simulated OAuth · ${meta.provider} · production flow requires state validation + PKCE`}
+      subtitle={`You’ll sign in to ${meta.provider} in a moment — Yippilo never sees your password.`}
       footer={
         step === 'consent' ? (
           <>
@@ -73,9 +74,18 @@ export function ConnectModal({ open, platform, mode, onClose }: { open: boolean;
       {step === 'consent' ? (
         <div className="space-y-4">
           <div className="flex items-start gap-3 rounded-xl border border-line bg-panel2 p-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-xs font-bold text-white" style={{ background: meta.accent }}>
-              {meta.label.slice(0, 2).toUpperCase()}
-            </span>
+            {(() => {
+              const mono = readableMonogram(meta.accent);
+              return (
+                <span
+                  aria-hidden="true"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-xs font-bold"
+                  style={{ background: mono.background, color: mono.foreground }}
+                >
+                  {meta.label.slice(0, 2).toUpperCase()}
+                </span>
+              );
+            })()}
             <div className="min-w-0">
               <div className="text-sm font-semibold">
                 {mode === 'new' ? `Add a ${meta.accountType}` : target ? `Refresh ${target.accountName}` : `Connect a ${meta.accountType}`}
@@ -85,7 +95,7 @@ export function ConnectModal({ open, platform, mode, onClose }: { open: boolean;
           </div>
 
           {mode === 'new' ? (
-            <Field label={`${meta.accountType} name`} hint="In production this comes from the provider's account chooser.">
+            <Field label={`${meta.accountType} name`} hint="This is the name you’ll see in your list of accounts.">
               <Input
                 value={accountName}
                 onChange={(e) => setAccountName(e.target.value)}
@@ -95,34 +105,34 @@ export function ConnectModal({ open, platform, mode, onClose }: { open: boolean;
           ) : null}
 
           <div>
-            <div className="label-caps mb-2">Permissions requested</div>
+            <div className="label-caps mb-2">What you’re allowing</div>
             <ul className="space-y-1.5">
-              {meta.scopes.map((scope) => (
-                <li key={scope} className="flex items-center gap-2 rounded-lg border border-line bg-panel2 px-2.5 py-1.5 font-mono text-[11px] text-muted">
+              {meta.permissions.map((permission) => (
+                <li key={permission} className="flex items-center gap-2 rounded-lg border border-line bg-panel2 px-2.5 py-1.5 text-[11px] text-muted">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" />
-                  {scope}
+                  {permission}
                 </li>
               ))}
             </ul>
           </div>
 
           <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] leading-relaxed text-warning">
-            <Badge tone="warning">Check</Badge>
+            <Badge tone="warning">Good to know</Badge>
             <span>
-              {meta.capabilities.notes}. {meta.docsHint}.
+              {meta.capabilities.notes} {meta.docsHint}.
             </span>
           </div>
 
-          {error ? <div className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">{error}</div> : null}
+          {error ? <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">{error}</div> : null}
         </div>
       ) : null}
 
       {step === 'authorizing' ? (
         <div className="flex flex-col items-center gap-3 py-10 text-center">
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          <div className="text-sm font-semibold">Waiting for {meta.provider} consent…</div>
+          <div className="text-sm font-semibold">Waiting for {meta.provider}…</div>
           <p className="max-w-sm text-[11px] leading-relaxed text-muted">
-            A real deployment completes the redirect on <span className="font-mono">/api/v1/social/{platform.toLowerCase()}/callback</span>.
+            You&rsquo;ll come straight back here when you&rsquo;re done.
           </p>
         </div>
       ) : null}
@@ -130,9 +140,9 @@ export function ConnectModal({ open, platform, mode, onClose }: { open: boolean;
       {step === 'done' ? (
         <div className="flex flex-col items-center gap-2 py-10 text-center">
           <CheckCircle2 className="h-7 w-7 text-success" />
-          <div className="text-sm font-semibold">{mode === 'new' ? `${meta.label} account connected` : `${meta.label} authorization refreshed`}</div>
+          <div className="text-sm font-semibold">{mode === 'new' ? `${meta.label} account connected` : `${meta.label} connection refreshed`}</div>
           <p className="max-w-sm text-[11px] leading-relaxed text-muted">
-            This connection is simulated for the prototype. OAuth tokens are not created or stored; a backend integration is required for publishing.
+            Nothing is posted until you schedule a post — this connection is simulated in the demo.
           </p>
         </div>
       ) : null}

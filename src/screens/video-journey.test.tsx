@@ -188,7 +188,7 @@ describe('VideoJourney', () => {
     await user.click(screen.getByRole('button', { name: 'Review post' }));
     expect(screen.getByRole('heading', { name: 'Review your post' })).toBeInTheDocument();
     expect(client.createPublishingJob).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Schedule video' }));
+    await user.click(screen.getByRole('button', { name: 'Schedule post' }));
     await waitFor(() => expect(client.createPublishingJob).toHaveBeenCalledOnce());
     expect(client.createPublishingJob.mock.calls[0][0]).toMatchObject({
       videoProjectId: 'video-1', socialAccountId: 'account-1', title: 'Video title',
@@ -196,7 +196,7 @@ describe('VideoJourney', () => {
       idempotencyKey: expect.stringMatching(/^ui-journey-/),
     });
     expect(await screen.findByRole('heading', { name: 'Ready for approval' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Schedule video' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Schedule post' })).not.toBeInTheDocument();
   });
 
   it('shows missing account guidance and preserves the idempotency key after a failed request', async () => {
@@ -215,9 +215,9 @@ describe('VideoJourney', () => {
     renderJourney('/journey?video=video-1');
     await user.click(await screen.findByRole('button', { name: 'Continue to scheduling' }));
     await user.click(screen.getByRole('button', { name: 'Review post' }));
-    await user.click(screen.getByRole('button', { name: 'Schedule video' }));
+    await user.click(screen.getByRole('button', { name: 'Schedule post' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Network failed');
-    await user.click(screen.getByRole('button', { name: 'Schedule video' }));
+    await user.click(screen.getByRole('button', { name: 'Schedule post' }));
     await screen.findByRole('heading', { name: 'Your video is scheduled' });
     expect(client.createPublishingJob.mock.calls[1][0].idempotencyKey).toBe(client.createPublishingJob.mock.calls[0][0].idempotencyKey);
   });

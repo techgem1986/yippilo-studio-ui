@@ -5,7 +5,8 @@ import api from '@/api/client';
 import { Inspector } from '@/components/editor/inspector';
 import { RenderCard } from '@/components/editor/render-card';
 import { Timeline } from '@/components/editor/timeline';
-import { Badge, Button, Panel } from '@/components/ui';
+import { Badge, Button, Panel, buttonClass } from '@/components/ui';
+import { PRODUCTION_STATUS_LABELS, PRODUCTION_TONE } from '@/data/labels';
 import type { AssetKind } from '@/data/types';
 import { mmss } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -31,7 +32,12 @@ export function EditorScreen() {
   }, [playing, total]);
 
   if (!video) {
-    return <Panel className="px-6 py-16 text-center text-sm text-muted">No video projects yet — create one from an approved script.</Panel>;
+    return (
+      <div className="space-y-4">
+        <h1 className="text-xl font-semibold tracking-tight">Video editor</h1>
+        <Panel className="px-6 py-16 text-center text-sm text-muted">No video projects yet — create one from an approved script.</Panel>
+      </div>
+    );
   }
 
   const sceneAt = (t: number) => {
@@ -61,23 +67,22 @@ export function EditorScreen() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Link to="/videos">
-          <Button variant="ghost" size="icon" title="Back to library">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
+        <Link to="/videos" aria-label="Back to video library" className={buttonClass('ghost', 'icon', 'shrink-0')}>
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </Link>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{video.title}</div>
+          <h1 className="truncate text-xl font-semibold tracking-tight">Video editor</h1>
+          <div className="truncate text-sm font-medium">{video.title}</div>
           <div className="truncate text-[11px] text-muted">
             {video.scenes.length} scenes · {mmss(total)} · {video.aspectRatio} · {video.resolution} @ {video.fps}fps
           </div>
         </div>
-        <Badge tone={video.productionStatus === 'READY' ? 'success' : video.productionStatus === 'FAILED' ? 'danger' : 'primary'}>{video.productionStatus}</Badge>
+        <Badge tone={PRODUCTION_TONE[video.productionStatus]}>{PRODUCTION_STATUS_LABELS[video.productionStatus]}</Badge>
         {params.get('journey') === '1' ? <Link className="text-sm text-primary underline" to={`/journey?video=${encodeURIComponent(video.id)}&visuals=${params.get('visuals') === 'VIDEO_CLIP' ? 'VIDEO_CLIP' : 'IMAGE'}`}>Return to journey</Link> : null}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[248px_minmax(0,1fr)_320px]">
-        <Panel className="flex max-h-[720px] flex-col overflow-hidden">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[248px_minmax(0,1fr)_320px]">
+        <Panel className="flex min-w-0 max-h-[720px] flex-col overflow-hidden">
           <div className="flex items-center gap-1 border-b border-line p-2">
             {(['IMAGE', 'VIDEO_CLIP', 'AUDIO', 'MUSIC'] as AssetKind[]).map((kind) => (
               <button
@@ -116,7 +121,7 @@ export function EditorScreen() {
           </div>
         </Panel>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Panel className="stage-backdrop flex flex-col items-center gap-3 px-4 py-5">
             <div
               className={cn(
@@ -139,12 +144,13 @@ export function EditorScreen() {
             </div>
 
             <div className="flex w-full max-w-[460px] items-center gap-3">
-              <Button variant="ghost" size="icon" onClick={() => setPlaying((p) => !p)} title={playing ? 'Pause' : 'Play'}>
+              <Button variant="ghost" size="icon" onClick={() => setPlaying((p) => !p)} title={playing ? 'Pause' : 'Play'} aria-label={playing ? 'Pause preview' : 'Play preview'}>
                 {playing ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               </Button>
               <input
                 type="range"
-                className="rf-range flex-1"
+                aria-label="Playhead"
+                className="rf-range min-w-0 flex-1"
                 min={0}
                 max={Math.max(1, total)}
                 step={0.25}
@@ -172,7 +178,7 @@ export function EditorScreen() {
         </div>
 
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Inspector video={video} scene={selectedScene} />
           <RenderCard video={video} renderJob={renderJob} latestRender={latestRender} />
         </div>

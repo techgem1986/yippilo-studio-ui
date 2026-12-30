@@ -81,6 +81,25 @@ describe('auth', () => {
     await expect(settle(api.auth.login('admin@yippilo.local', 'yippilo'))).resolves.toBeUndefined();
     expect(snapshot().user).toMatchObject({ email: 'admin@yippilo.local', role: 'ADMIN' });
   });
+
+  it('gives a newly registered account its own empty studio (FLOW-001)', async () => {
+    await settle(api.auth.register('priya@yippilo.test', 'long-enough-password', 'Priya Sharma'));
+    await settle(api.auth.login('priya@yippilo.test', 'long-enough-password'));
+
+    const studio = snapshot();
+    expect(studio.user.displayName).toBe('Priya Sharma');
+    expect(studio.videos).toHaveLength(0);
+    expect(studio.series).toHaveLength(0);
+    expect(studio.providers).toHaveLength(0);
+    expect(studio.socialAccounts).toHaveLength(0);
+    expect(studio.workspaces).toHaveLength(1);
+    expect(studio.workspaces[0].name).toContain('Priya');
+
+    // The demo workspace is still there for the seeded admin account.
+    await settle(api.auth.login('admin@yippilo.local', 'yippilo'));
+    expect(snapshot().videos.length).toBeGreaterThan(0);
+    expect(snapshot().workspaces.length).toBeGreaterThan(1);
+  });
 });
 
 describe('snapshot isolation', () => {

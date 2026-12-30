@@ -76,7 +76,7 @@ export function AddProviderModal({ open, onClose }: { open: boolean; onClose: ()
         onClose();
       }}
       title="Add AI provider"
-      subtitle="FR-AI-001…FR-AI-006 · registry entry, demo credential placeholder, model discovery"
+      subtitle="Connect another AI service you already pay for."
       width="max-w-2xl"
       footer={
         <>
@@ -119,7 +119,7 @@ export function AddProviderModal({ open, onClose }: { open: boolean; onClose: ()
 
       {step === 1 ? (
         <div className="space-y-4">
-          <Field label="Provider template" hint="Only capabilities the adapter truly supports are registered (capability-based interfaces, §5.4).">
+          <Field label="Provider template" hint="Only the capabilities the service really supports are added.">
             <Select value={presetIdx} onChange={(e) => pickPreset(Number(e.target.value))}>
               {PROVIDER_PRESETS.map((p, i) => (
                 <option key={p.providerCode} value={i}>
@@ -136,7 +136,7 @@ export function AddProviderModal({ open, onClose }: { open: boolean; onClose: ()
               <Input value={vendor} onChange={(e) => setVendor(e.target.value)} />
             </Field>
           </div>
-          <Field label="Base URL" hint="Custom URLs are checked against SSRF rules before use (§10.2).">
+          <Field label="Base URL" hint="We check the address before we use it.">
             <Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
           </Field>
         </div>
@@ -144,14 +144,14 @@ export function AddProviderModal({ open, onClose }: { open: boolean; onClose: ()
 
       {step === 2 ? (
         <div className="space-y-4">
-          <Field label="API key" hint="Prototype only: the mock keeps a masked placeholder and does not persist or encrypt this key.">
+          <Field label="API key" hint="In the demo we keep a masked placeholder of this key only.">
             <Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="sk-…" />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Billing mode">
               <Select value={billingMode} onChange={(e) => setBillingMode(e.target.value as BillingMode)}>
-                <option value="BYOK">BYOK — your own provider account</option>
-                <option value="MANAGED">Platform-managed credits</option>
+                <option value="BYOK">Your own account at the provider</option>
+                <option value="MANAGED">Included credits</option>
               </Select>
             </Field>
             <Field label="Monthly budget (USD)">
@@ -161,8 +161,7 @@ export function AddProviderModal({ open, onClose }: { open: boolean; onClose: ()
           <div className="flex items-start gap-2 rounded-lg border border-line bg-panel2 px-3 py-2.5 text-[11px] leading-relaxed text-muted">
             <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
             <span>
-              Managed mode routes generation through the authenticated remote gateway — platform master keys are never embedded in the
-              local application (§3.1).
+              With included credits, generation goes through our gateway — the service&rsquo;s own keys are never stored on your computer.
             </span>
           </div>
         </div>

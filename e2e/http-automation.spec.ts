@@ -129,7 +129,7 @@ test.describe('@phase-8 @http-phase8 HTTP automation flows', () => {
     const { seriesId, name } = await seedSeries(page, runId);
 
     await page.getByRole('link', { name: 'Automation', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Automation engine' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Automation' })).toBeVisible();
     await expect(page.getByLabel('Series', { exact: true })).toBeVisible({ timeout: 15_000 });
     await page.getByLabel('Series', { exact: true }).selectOption(seriesId);
     await page.getByLabel('Frequency').selectOption('DAILY');

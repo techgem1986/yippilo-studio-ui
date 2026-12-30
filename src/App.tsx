@@ -1,9 +1,10 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { apiMode } from '@/api/transport';
 import { AppShell } from '@/components/layout/app-shell';
 import { HttpRoutes } from '@/screens/http-routes';
 import { HttpWorkspaceProvider } from '@/screens/http-workspace-provider';
+import { MockMediaUnavailable, NotFoundScreen } from '@/screens/not-found';
 import { useApp } from '@/store/app-context';
 
 const AnalyticsScreen = lazy(() => import('@/screens/analytics').then((module) => ({ default: module.AnalyticsScreen })));
@@ -58,7 +59,8 @@ export default function App() {
               <Route path="/billing" element={<BillingScreen />} />
               <Route path="/analytics" element={<AnalyticsScreen />} />
               <Route path="/settings" element={<SettingsScreen />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="/media" element={<MockMediaUnavailable />} />
+              <Route path="*" element={<NotFoundScreen />} />
             </Route>
           </Routes>
         )}

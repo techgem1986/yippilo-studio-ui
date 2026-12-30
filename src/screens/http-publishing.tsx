@@ -332,15 +332,15 @@ export function HttpPublishingScreen({ workspaceId }: { workspaceId: string | nu
             </Field>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
-          <span className="font-mono text-[10px] text-muted">idempotency: {idempotencyKey}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
+          <span className="text-[11px] text-muted">We won&rsquo;t send the same video to the same account twice.</span>
           <Button
             variant="primary"
             size="sm"
             disabled={busy !== null || readyProjects.length === 0 || connectedAccounts.length === 0}
             onClick={() => void createJob()}
           >
-            Schedule publish
+            Schedule post
           </Button>
         </div>
       </Panel>

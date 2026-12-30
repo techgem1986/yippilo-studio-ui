@@ -12,7 +12,10 @@
     --fg: 213 33% 95%;
     --muted: 216 15% 60%;
     --primary: 217 91% 60%;
+    /* Solid surfaces that carry white text: white on --primary is only 3.64:1. */
+    --primary-strong: 217 91% 48%;
     --violet: 258 90% 66%;
+    --violet-strong: 258 90% 62%;
     --success: 152 66% 45%;
     --warning: 38 92% 52%;
     --danger: 0 80% 62%;
@@ -26,11 +29,14 @@
     --line: 214 22% 88%;
     --fg: 220 30% 14%;
     --muted: 218 14% 42%;
-    --primary: 217 91% 52%;
+    /* Text-safe tokens: every one of these clears 4.5:1 on panel, panel-2 and its own 15% tint. */
+    --primary: 217 85% 42%;
+    --primary-strong: 217 85% 42%;
     --violet: 258 85% 58%;
-    --success: 152 60% 36%;
-    --warning: 32 92% 44%;
-    --danger: 0 74% 52%;
+    --violet-strong: 258 85% 58%;
+    --success: 152 70% 24%;
+    --warning: 28 90% 32%;
+    --danger: 0 74% 44%;
     color-scheme: light;
   }
 
@@ -133,4 +139,17 @@ input[type='range'].rf-range::-moz-range-thumb {
     radial-gradient(circle at 25% 15%, hsl(var(--violet) / 0.16), transparent 42%),
     radial-gradient(circle at 78% 82%, hsl(var(--primary) / 0.14), transparent 45%),
     linear-gradient(180deg, hsl(var(--panel)) 0%, hsl(var(--bg)) 100%);
+}
+
+/* "Reduce motion" is an accessibility preference, not a suggestion (A11Y-014). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-name: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

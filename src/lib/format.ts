@@ -100,3 +100,35 @@ export function recentSpend(transactions: { amount: number; createdAt: string; t
       .reduce((sum, t) => sum + t.amount, 0),
   );
 }
+
+/**
+ * Spend between `olderDays` and `newerDays` ago, e.g. `recentSpendBetween(tx, 60, 30)` is the
+ * 30-day window before the last 30 days — the comparison period for spend deltas.
+ */
+export function recentSpendBetween(
+  transactions: { amount: number; createdAt: string; transactionType: string }[],
+  olderDays: number,
+  newerDays: number,
+): number {
+  const from = Date.now() - olderDays * 86_400_000;
+  const to = Date.now() - newerDays * 86_400_000;
+  return Math.abs(
+    transactions
+      .filter((t) => {
+        const at = new Date(t.createdAt).getTime();
+        return t.amount < 0 && at > from && at <= to && t.transactionType !== 'RESERVE';
+      })
+      .reduce((sum, t) => sum + t.amount, 0),
+  );
+}
+
+/**
+ * Percentage change vs a comparison period. Returns `undefined` when there is nothing to compare
+ * against, so a fresh workspace never shows a made-up delta (COPY-006).
+ */
+export function percentDelta(current: number, previous: number): string | undefined {
+  if (!Number.isFinite(current) || !Number.isFinite(previous) || previous <= 0) return undefined;
+  const pct = Math.round(((current - previous) / previous) * 100);
+  if (pct === 0) return '0%';
+  return `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`;
+}

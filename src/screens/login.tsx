@@ -39,11 +39,10 @@ export function LoginScreen() {
       <div className="flex items-center justify-center px-6 py-12">
         <form onSubmit={submit} className="w-full max-w-sm">
           <div className="mb-6">
-            <Badge tone="success">Local admin account</Badge>
-            <h2 className="mt-3 text-2xl font-semibold tracking-tight">Sign in to your workspace</h2>
+            <Badge tone="success">Demo studio</Badge>
+            <h1 className="mt-3 text-2xl font-semibold tracking-tight">Sign in to your workspace</h1>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
-              First local installation ships with a single-user workspace — no external registration or email verification
-              required (FR-AUTH-003). Additional accounts can be created when the backend enables registration.
+              Sign in to keep making Shorts and Reels — everything in this studio is stored on this computer.
             </p>
           </div>
 
@@ -57,7 +56,7 @@ export function LoginScreen() {
             <Field label="Email">
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" placeholder="admin@yippilo.local" />
             </Field>
-            <Field label="Password" hint={isHttp ? 'Local administrator password from .env' : 'Demo password: yippilo'}>
+            <Field label="Password" hint={isHttp ? 'The password set when this studio was installed.' : 'Demo password: yippilo'}>
               <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
             </Field>
           </div>
@@ -76,16 +75,10 @@ export function LoginScreen() {
             <button
               type="button"
               onClick={() => setMode('signup')}
-              className="font-semibold text-primary underline-offset-2 hover:underline"
+              className="inline-flex min-h-6 items-center font-semibold text-primary underline-offset-2 hover:underline"
             >
               Create an account
             </button>
-          </p>
-
-          <p className="mt-3 text-center text-[11px] leading-relaxed text-muted">
-            {isHttp
-              ? 'Signs in to the local Spring Boot backend using a database-backed session cookie (POST /api/v1/auth/login).'
-              : 'Demo sign-in is client-side only. Production authentication and secret storage require the backend.'}
           </p>
         </form>
       </div>

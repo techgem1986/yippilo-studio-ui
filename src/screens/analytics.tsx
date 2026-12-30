@@ -1,6 +1,7 @@
 import { Eye, Heart, PlayCircle, Timer } from 'lucide-react';
 import { LineChart, Ring } from '@/components/charts';
 import { Badge, Panel, PanelHeader, StatTile, type Tone } from '@/components/ui';
+import { PLATFORM_LABELS } from '@/data/labels';
 import type { Platform } from '@/data/types';
 import { compact, dayShort, num } from '@/lib/format';
 import { useApp } from '@/store/app-context';
@@ -16,12 +17,12 @@ export function AnalyticsScreen() {
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Analytics</h1>
-        <p className="mt-1 text-xs text-muted">Engagement pulled from each platform API · FR-SOC-014 · analytics-sync queue</p>
+        <p className="mt-1 text-xs text-muted">Numbers from YouTube, Facebook and Instagram.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile label="Total views" value={compact(a.totalViews)} delta="+14%" icon={<Eye className="h-4 w-4" />} tone="primary" />
-        <StatTile label="Watch time" value={`${compact(a.totalWatchTimeMinutes)} min`} delta="+9%" icon={<Timer className="h-4 w-4" />} tone="violet" />
+        <StatTile label="Total views" value={compact(a.totalViews)} icon={<Eye className="h-4 w-4" />} tone="primary" />
+        <StatTile label="Watch time" value={`${compact(a.totalWatchTimeMinutes)} min`} icon={<Timer className="h-4 w-4" />} tone="violet" />
         <StatTile label="Published posts" value={a.publishedPosts.length} icon={<PlayCircle className="h-4 w-4" />} tone="success" />
         <StatTile label="Publish success" value={`${Math.round(a.publishSuccessRate * 100)}%`} icon={<Heart className="h-4 w-4" />} tone="warning" />
       </div>
@@ -48,7 +49,7 @@ export function AnalyticsScreen() {
               {a.audienceGrowth.map((g) => (
                 <div key={g.platform}>
                   <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="font-medium">{g.platform}</span>
+                    <span className="font-medium">{PLATFORM_LABELS[g.platform]}</span>
                     <span className="text-muted">
                       {num(g.followers)} <span className="text-success">+{num(g.delta)}</span>
                     </span>
@@ -64,10 +65,9 @@ export function AnalyticsScreen() {
           <Panel>
             <PanelHeader title="Publish reliability" subtitle="Successful uploads vs attempts" />
             <div className="flex items-center gap-5 px-4 py-4">
-              <Ring value={a.publishSuccessRate} />
-              <div className="text-[11px] leading-relaxed text-muted">
-                {db.publishingJobs.filter((j) => j.status === 'FAILED').length} failed jobs need attention — retries reconcile remote state before
-                re-uploading (§11.5).
+              <Ring value={a.publishSuccessRate} />              <div className="text-[11px] leading-relaxed text-muted">
+                {db.publishingJobs.filter((j) => j.status === 'FAILED').length} failed posts need attention — we check the platform before trying
+                again, so nothing is posted twice.
               </div>
             </div>
           </Panel>
@@ -75,7 +75,7 @@ export function AnalyticsScreen() {
       </div>
 
       <Panel className="overflow-hidden">
-        <PanelHeader title="Published posts" subtitle="External post IDs are stored per platform (FR-SOC-012)" />
+        <PanelHeader title="Published posts" subtitle="Every post we published, with its numbers." />
         <div className="overflow-x-auto">
           <table className="table-base">
             <thead>
@@ -94,7 +94,7 @@ export function AnalyticsScreen() {
                 <tr key={post.id} className="hover:bg-panel2/50">
                   <td className="max-w-[280px] truncate font-medium">{post.title}</td>
                   <td>
-                    <Badge tone={PLATFORM_TONE[post.platform]}>{post.platform}</Badge>
+                    <Badge tone={PLATFORM_TONE[post.platform]}>{PLATFORM_LABELS[post.platform]}</Badge>
                   </td>
                   <td className="font-mono text-[11px] text-muted">{post.externalPostId}</td>
                   <td className="text-right">{num(post.views)}</td>

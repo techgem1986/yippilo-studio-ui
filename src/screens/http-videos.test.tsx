@@ -148,7 +148,7 @@ describe('HttpVideosScreen', () => {
       'href',
       '/api/v1/videos/video-1/download',
     );
-    expect(screen.getByRole('link', { name: 'Open editor Launch Video' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Launch Video in the editor' })).toHaveAttribute(
       'href',
       '/editor?video=video-1',
     );

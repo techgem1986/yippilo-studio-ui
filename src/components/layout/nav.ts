@@ -33,10 +33,10 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { to: '/journey', label: 'Create a video', icon: Sparkles },
       { to: '/series', label: 'Series', icon: Layers },
-      { to: '/scripts', label: 'Script Studio', icon: PenLine },
+      { to: '/scripts', label: 'Script studio', icon: PenLine },
       { to: '/media', label: 'Media library', icon: Images, httpOnly: true },
       { to: '/videos', label: 'Video library', icon: Film },
-      { to: '/editor', label: 'Video Editor', icon: Clapperboard },
+      { to: '/editor', label: 'Video editor', icon: Clapperboard },
     ],
   },
   {
@@ -50,7 +50,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: 'Platform',
     items: [
-      { to: '/providers', label: 'AI Providers', icon: Plug },
+      { to: '/providers', label: 'AI providers', icon: Plug },
       { to: '/billing', label: 'Usage & billing', icon: Receipt },
       { to: '/analytics', label: 'Analytics', icon: BarChart3 },
       { to: '/settings', label: 'Settings', icon: SettingsIcon },
@@ -58,22 +58,13 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
-export const TITLES: Record<string, string> = {
-  '/': 'Dashboard',
-  '/series': 'Content Series Studio',
-  '/scripts': 'Script Studio',
-  '/media': 'Media library',
-  '/videos': 'Video library',
-  '/journey': 'Create a video',
-  '/editor': 'Video Editor',
-  '/platforms': 'Social accounts',
-  '/calendar': 'Publishing Calendar',
-  '/automation': 'Automation engine',
-  '/providers': 'AI Provider Hub',
-  '/billing': 'Usage & billing',
-  '/analytics': 'Analytics',
-  '/settings': 'Settings',
-};
+/**
+ * One name per route: the sidebar label, the topbar title, the page `<h1>` and the command
+ * palette entry all read from `TITLES` so they can never drift apart (CONSIST-001).
+ */
+export const TITLES: Record<string, string> = Object.fromEntries(
+  NAV.flatMap((section) => section.items).map((item) => [item.to, item.label]),
+);
 
 export const PALETTE_ENTRIES: PaletteEntry[] = NAV.flatMap((s) => s.items)
   .filter((item) => apiMode === 'http' || !item.httpOnly)

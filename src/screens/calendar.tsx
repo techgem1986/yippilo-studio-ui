@@ -5,7 +5,8 @@ import api from '@/api/client';
 import { FailedList, HistoryTable } from '@/components/calendar/job-lists';
 import { JobDrawer } from '@/components/calendar/job-drawer';
 import { MonthGrid } from '@/components/calendar/month-grid';
-import { Badge, Button, Chip, Panel, PanelHeader, Tabs } from '@/components/ui';
+import { Badge, Button, Chip, Panel, PanelHeader, Tabs, buttonClass } from '@/components/ui';
+import { APPROVAL_STATUS_LABELS, PLATFORM_LABELS } from '@/data/labels';
 import type { Platform, PublishingJob } from '@/data/types';
 import { dtShort, isSameDay, monthGrid, monthLabel } from '@/lib/format';
 import { useApp } from '@/store/app-context';
@@ -37,28 +38,26 @@ export function CalendarScreen() {
     const next = new Date(day.getFullYear(), day.getMonth(), day.getDate(), previous.getHours(), previous.getMinutes());
     if (isSameDay(previous, next)) return;
     const result = await act('reschedule', () => api.publishing.reschedule(job.id, next.toISOString()));
-    if (result.ok) toast(`${job.id} moved to ${dtShort(next.toISOString())}`, 'SUCCESS');
+    if (result.ok) toast(`${db.videos.find((v) => v.id === job.videoProjectId)?.title ?? 'Post'} moved to ${dtShort(next.toISOString())}`, 'SUCCESS');
   }
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-tight">Publishing Calendar</h1>
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} title="Previous month">
+        <h1 className="text-xl font-semibold tracking-tight">Publishing calendar</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} title="Previous month" aria-label="Previous month">
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <span className="min-w-[140px] text-center text-sm font-semibold">{monthLabel(cursor)}</span>
-          <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} title="Next month">
+          <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} title="Next month" aria-label="Next month">
             <ChevronRight className="h-4 w-4" />
           </Button>
           <Button variant="secondary" size="sm" onClick={() => setCursor(new Date())}>
             Today
           </Button>
-          <Link to="/platforms">
-            <Button variant="ghost" size="sm">
-              Manage accounts
-            </Button>
+          <Link to="/platforms" className={buttonClass('ghost', 'sm')}>
+            Manage accounts
           </Link>
         </div>
       </div>
@@ -74,10 +73,10 @@ export function CalendarScreen() {
             { value: 'failed', label: 'Failed', count: failed.length },
           ]}
         />
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(['ALL', 'YOUTUBE', 'FACEBOOK', 'INSTAGRAM'] as const).map((p) => (
             <Chip key={p} active={platform === p} onClick={() => setPlatform(p)}>
-              {p === 'ALL' ? 'All platforms' : p}
+              {p === 'ALL' ? 'All platforms' : PLATFORM_LABELS[p]}
             </Chip>
           ))}
         </div>
@@ -89,17 +88,17 @@ export function CalendarScreen() {
 
       {tab === 'approvals' ? (
         <Panel>
-          <PanelHeader title="Approval queue" subtitle="Nothing publishes until it is approved (FR-AUTO-007)" />
+          <PanelHeader title="Approval queue" subtitle="Nothing publishes until you approve it." />
           <div className="divide-y divide-line/70">
             {pending.map((job) => (
               <div key={job.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{db.videos.find((v) => v.id === job.videoProjectId)?.title ?? job.caption}</div>
                   <div className="mt-0.5 text-[11px] text-muted">
-                    {job.platform} · {dtShort(job.scheduledAt)} · {db.socialAccounts.find((a) => a.id === job.socialAccountId)?.accountName}
+                    {PLATFORM_LABELS[job.platform]} · {dtShort(job.scheduledAt)} · {db.socialAccounts.find((a) => a.id === job.socialAccountId)?.accountName}
                   </div>
                 </div>
-                <Badge tone="warning">PENDING</Badge>
+                <Badge tone="warning">{APPROVAL_STATUS_LABELS.PENDING}</Badge>
                 <Button variant="ghost" size="sm" onClick={() => setSelected(job)}>
                   Review
                 </Button>
@@ -108,7 +107,9 @@ export function CalendarScreen() {
                   size="sm"
                   onClick={async () => {
                     const result = await act('approve-job', () => api.publishing.approve(job.id));
-                    if (result.ok) toast(`${job.id} approved → ${job.platform}`, 'SUCCESS');
+                    if (result.ok) {
+                      toast(`${db.videos.find((v) => v.id === job.videoProjectId)?.title ?? 'Post'} scheduled for ${PLATFORM_LABELS[job.platform]}`, 'SUCCESS');
+                    }
                   }}
                 >
                   Approve

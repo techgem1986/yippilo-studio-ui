@@ -1,5 +1,5 @@
 import { Construction } from 'lucide-react';
-import { Badge, Panel } from '@/components/ui';
+import { Panel } from '@/components/ui';
 
 /**
  * HTTP-mode placeholder for screens whose backend phase has not landed yet. It keeps the shared
@@ -11,14 +11,14 @@ export function HttpPlaceholderScreen({
   description,
 }: {
   title: string;
-  phase: string;
+  phase?: string;
   description?: string;
 }) {
   return (
     <div className="space-y-5">
       <div>
         <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        <p className="mt-1 text-xs text-muted">HTTP mode · backend-backed screens only</p>
+        <p className="mt-1 text-xs text-muted">Connected to your local backend · {phase ?? 'not ready yet'}</p>
       </div>
 
       <Panel className="px-6 py-12 text-center">
@@ -26,12 +26,11 @@ export function HttpPlaceholderScreen({
           <Construction className="h-5 w-5" />
         </span>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          <h2 className="text-sm font-semibold">{title} is not available in HTTP mode yet</h2>
-          <Badge tone="warning">{phase}</Badge>
+          <h2 className="text-sm font-semibold">{title} isn’t available on this backend yet</h2>
         </div>
         <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-muted">
           {description ??
-            'This screen is not backed by the Spring Boot API yet. HTTP mode never renders prototype mock data; switch VITE_API_MODE=mock to explore the seeded prototype, or use the backend-backed pages in the sidebar.'}
+            'This page needs a newer version of the local backend. Ask whoever installed this studio to update it, or use demo mode to try it with sample data.'}
         </p>
       </Panel>
     </div>

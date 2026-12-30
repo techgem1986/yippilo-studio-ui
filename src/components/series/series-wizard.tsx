@@ -72,8 +72,8 @@ export function SeriesWizard({ open, onClose }: { open: boolean; onClose: () => 
       open={open}
       onClose={onClose}
       width="max-w-3xl"
-      title="New content series"
-      subtitle="FR-CONT-001…005 · niche, language, tone, duration and visual identity"
+      title="New series"
+      subtitle="Niche, language, tone, duration and visual identity for the videos in this series."
       footer={
         <>
           {step > 1 ? (
@@ -233,7 +233,7 @@ export function SeriesWizard({ open, onClose }: { open: boolean; onClose: () => 
               <Input type="number" min={0} value={monthlyLimit} onChange={(e) => setMonthlyLimit(Number(e.target.value))} />
             </Field>
           </div>
-          <Field label="Approval mode" hint="Configurable at script, video and publishing level (§11.3).">
+          <Field label="Approval mode" hint="You can still approve each script, video and post yourself.">
             <Select value={approvalMode} onChange={(e) => setApprovalMode(e.target.value as ApprovalMode)}>
               {(Object.keys(APPROVAL_MODE_LABELS) as ApprovalMode[]).map((mode) => (
                 <option key={mode} value={mode}>
@@ -243,8 +243,7 @@ export function SeriesWizard({ open, onClose }: { open: boolean; onClose: () => 
             </Select>
           </Field>
           <div className="rounded-lg border border-line bg-panel2 px-3 py-2.5 text-[11px] leading-relaxed text-muted">
-            Budgets are enforced before every paid generation (FR-AUTO-009). Fully automated mode still respects spending limits, safety checks
-            and platform rules.
+            Budgets are checked before every paid generation. Fully automated mode still respects your spending limits, safety checks and platform rules.
           </div>
         </div>
       ) : null}

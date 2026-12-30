@@ -1,6 +1,7 @@
 import { lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/app-shell';
+import { NotFoundScreen } from './not-found';
 import { HttpSettingsScreen } from './http-settings';
 import { useHttpWorkspace } from './http-workspace-context';
 
@@ -174,7 +175,7 @@ export function HttpRoutes() {
         <Route path="/billing" element={<BillingRoute />} />
         <Route path="/analytics" element={<AnalyticsRoute />} />
         <Route path="/settings" element={<HttpSettingsScreen />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundScreen />} />
       </Route>
     </Routes>
   );

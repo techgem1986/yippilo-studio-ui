@@ -54,7 +54,7 @@ export function PublishModal({ video, open, onClose }: { video: VideoProject; op
     if (!action.ok) return;
     const result = action.value;
     if (result.created.length > 0) {
-      toast(`${result.created.length} publishing job${result.created.length > 1 ? 's' : ''} created${requireApproval ? ' · awaiting approval' : ' · scheduled'}`, 'SUCCESS');
+      toast(`${result.created.length} post${result.created.length > 1 ? 's' : ''} scheduled${requireApproval ? ' · waiting for your approval' : ''}`, 'SUCCESS');
       setSelected([]);
       onClose();
     }
@@ -66,15 +66,15 @@ export function PublishModal({ video, open, onClose }: { video: VideoProject; op
       open={open}
       onClose={onClose}
       width="max-w-xl"
-      title="Schedule publishing"
-      subtitle={`POST /publishing/jobs · ${video.title}`}
+      title="Schedule post"
+      subtitle="Choose where and when this video goes out — nothing is published until you say so."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button variant="primary" onClick={submit} disabled={isBusy('schedule-publish') || usable.length === 0}>
-            <CalendarPlus className="h-4 w-4" /> Create publishing job{selected.length > 1 ? 's' : ''}
+            <CalendarPlus className="h-4 w-4" /> Schedule post
           </Button>
         </>
       }
@@ -84,9 +84,9 @@ export function PublishModal({ video, open, onClose }: { video: VideoProject; op
           <div className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-3 text-[11px] leading-relaxed text-warning">
             No social accounts are connected yet.{' '}
             <Link to="/platforms" className="underline">
-              Onboard a platform
+              Connect an account
             </Link>{' '}
-            to schedule publishing.
+            to schedule post.
                 </div>
         ) : (
           <div>
@@ -124,7 +124,7 @@ export function PublishModal({ video, open, onClose }: { video: VideoProject; op
                 <div key={account.id} className="flex items-center gap-3 rounded-lg border border-line bg-panel2/60 px-3 py-2 opacity-80">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-medium">{account.accountName}</span>
-                    <span className="block text-[11px] text-danger">token {account.authorizationStatus.toLowerCase()} — reconnect first</span>
+                    <span className="block text-[11px] text-danger">connection {account.authorizationStatus === 'EXPIRED' ? 'expired' : 'not ready'} — reconnect first</span>
                   </span>
                   <Link to="/platforms" className="shrink-0 text-[11px] text-primary">
                     <Link2 className="mr-1 inline h-3 w-3" />
@@ -152,8 +152,8 @@ export function PublishModal({ video, open, onClose }: { video: VideoProject; op
         </Field>
 
         <p className="text-[11px] leading-relaxed text-muted">
-          Duplicate requests for the same video, account and time are rejected by the idempotency check (FR-AUTO-010). Media reaches the
-          platform through the configured media delivery mode.
+          We won&rsquo;t send the same video to the same account twice. Your video is shared with the platform through the delivery method set
+          up in Social accounts.
         </p>
 </div>
     </Modal>

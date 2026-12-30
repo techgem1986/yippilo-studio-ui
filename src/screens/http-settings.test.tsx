@@ -175,7 +175,7 @@ describe('HTTP-mode shell and settings', () => {
     expect(screen.getAllByText('ADMIN').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Backend session').length).toBeGreaterThan(0);
     expect(screen.getByText(/yippilo-studio-service v0\.1\.0/)).toBeInTheDocument();
-    expect(screen.getByText(/Local Workspace · UTC · backend API/)).toBeInTheDocument();
+    expect(screen.getByText(/Local Workspace · UTC · connected to your local backend/)).toBeInTheDocument();
     expect(screen.queryByText(/mock API/)).not.toBeInTheDocument();
     expect(screen.queryByText('Mock secrets masked')).not.toBeInTheDocument();
     // Prototype shell navigation is present in HTTP mode.
@@ -290,7 +290,7 @@ describe('HTTP-mode shell and settings', () => {
     renderShell('/videos');
 
     expect(
-      await screen.findByText('Video library is not available in HTTP mode yet'),
+      await screen.findByText('Video library isn’t available on this backend yet'),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Series' })).toBeInTheDocument();
     expect(screen.queryByText('Welcome back')).not.toBeInTheDocument();

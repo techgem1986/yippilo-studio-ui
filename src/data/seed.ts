@@ -12,6 +12,7 @@ import type {
   SocialAccount,
   TaskMapping,
   Topic,
+  User,
   VideoProject,
   VideoScene,
 } from './types';
@@ -759,6 +760,58 @@ export function buildSeedDatabase(): Database {
     analytics,
     settings,
   });
+}
+
+/**
+ * A brand-new creator's own empty studio (FLOW-001): no demo videos, series, providers or accounts.
+ * Used for accounts created through the mock sign-up flow so they never inherit the seeded demo
+ * workspace that belongs to `admin@yippilo.local`.
+ */
+export function buildEmptyDatabase(user: User): Database {
+  const workspaceId = `ws-${user.id}`;
+  const firstName = user.displayName.trim().split(/\s+/)[0] || 'My';
+  return {
+    user,
+    workspaces: [
+      {
+        id: workspaceId,
+        name: `${firstName}'s studio`,
+        workspaceType: 'LOCAL',
+        ownerId: user.id,
+        timezone: 'UTC',
+        currency: 'USD',
+      },
+    ],
+    activeWorkspaceId: workspaceId,
+    providers: [],
+    credentials: [],
+    models: [],
+    taskMappings: [],
+    series: [],
+    topics: [],
+    scripts: [],
+    assets: [],
+    videos: [],
+    socialAccounts: [],
+    publishingJobs: [],
+    transactions: [],
+    managedBalanceUsd: 0,
+    jobs: [],
+    automationRuns: [],
+    notifications: [],
+    activity: [],
+    queues: queues.map((q) => ({ ...q, pending: 0 })),
+    analytics: {
+      videoPerformance: [],
+      expenditureByProvider: [],
+      audienceGrowth: [],
+      publishedPosts: [],
+      totalViews: 0,
+      totalWatchTimeMinutes: 0,
+      publishSuccessRate: 0,
+    },
+    settings: { ...settings },
+  };
 }
 
 

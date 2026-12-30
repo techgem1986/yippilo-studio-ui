@@ -275,7 +275,7 @@ export function HttpSeriesScreen({
 
   const header = (
     <div>
-      <h1 className="text-xl font-semibold tracking-tight">Content Series Studio</h1>
+      <h1 className="text-xl font-semibold tracking-tight">Series</h1>
       <p className="mt-1 text-xs text-muted">
         A series is the automation unit: niche, language, tone, visual style, schedule and budget.
       </p>
@@ -316,7 +316,7 @@ export function HttpSeriesScreen({
         <Panel>
           <PanelHeader
             title="New content series"
-            subtitle="Niche, language, tone, duration, style, narration, schedule, budget and approval mode (FR-CONT-001…005)"
+            subtitle="Niche, language, tone, duration, style, narration, schedule, budget and approval mode."
           />
           <form onSubmit={createSeries} className="grid gap-3 p-4 sm:grid-cols-2">
             <Field label="Series name">

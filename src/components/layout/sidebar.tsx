@@ -65,7 +65,7 @@ export function Sidebar() {
         )}
       </div>
 
-      <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+      <nav aria-label="Main" className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
         {NAV.map((section) => (
           <div key={section.group}>
             <div className="label-caps px-3 pb-1.5">{section.group}</div>
@@ -119,7 +119,7 @@ export function Sidebar() {
             <div className="truncate text-xs font-semibold">{displayName}</div>
             <div className="truncate text-[10px] text-muted">{email}</div>
           </div>
-          <Button variant="ghost" size="icon" title="Sign out" onClick={logout}>
+          <Button variant="ghost" size="icon" title="Sign out" aria-label="Sign out" onClick={logout}>
             <LogOut className="h-4 w-4" />
           </Button>
         </div>

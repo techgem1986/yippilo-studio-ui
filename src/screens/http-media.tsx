@@ -365,7 +365,7 @@ export function HttpMediaScreen({
           <Panel>
             <PanelHeader
               title="Generate image"
-              subtitle="Routed through the IMAGE_GENERATION model with cost admission"
+              subtitle="Uses the image model you selected, with a cost check before it runs."
             />
             <form
               className="space-y-2.5 p-4"

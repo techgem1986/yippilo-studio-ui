@@ -8,8 +8,14 @@ import { useApp } from '@/store/app-context';
 
 type Tab = 'scene' | 'audio' | 'text';
 
-const MOTIONS: MotionEffect[] = ['NONE', 'SLOW_ZOOM_IN', 'SLOW_ZOOM_OUT', 'PAN_LEFT', 'PAN_RIGHT'];
-const TRANSITIONS: TransitionKind[] = ['CUT', 'FADE', 'WIPE'];
+const MOTION_LABELS: Record<MotionEffect, string> = {
+  NONE: 'Still',
+  SLOW_ZOOM_IN: 'Slow zoom in',
+  SLOW_ZOOM_OUT: 'Slow zoom out',
+  PAN_LEFT: 'Pan left',
+  PAN_RIGHT: 'Pan right',
+};
+const TRANSITION_LABELS: Record<TransitionKind, string> = { CUT: 'Cut', FADE: 'Fade', WIPE: 'Wipe' };
 
 export function Inspector({ video, scene }: { video: VideoProject; scene: VideoScene }) {
   const { db, act } = useApp();
@@ -60,18 +66,18 @@ export function Inspector({ video, scene }: { video: VideoProject; scene: VideoS
             <div className="grid grid-cols-2 gap-2">
               <Field label="Motion">
                 <Select className="h-9 text-xs" value={scene.motionEffect} onChange={(e) => patch({ motionEffect: e.target.value as MotionEffect })}>
-                  {MOTIONS.map((m) => (
+                  {(Object.keys(MOTION_LABELS) as MotionEffect[]).map((m) => (
                     <option key={m} value={m}>
-                      {m.replace(/_/g, ' ')}
+                      {MOTION_LABELS[m]}
                     </option>
                   ))}
                 </Select>
               </Field>
               <Field label="Transition">
                 <Select className="h-9 text-xs" value={scene.transition} onChange={(e) => patch({ transition: e.target.value as TransitionKind })}>
-                  {TRANSITIONS.map((t) => (
+                  {(Object.keys(TRANSITION_LABELS) as TransitionKind[]).map((t) => (
                     <option key={t} value={t}>
-                      {t}
+                      {TRANSITION_LABELS[t]}
                     </option>
                   ))}
                 </Select>
@@ -89,7 +95,7 @@ export function Inspector({ video, scene }: { video: VideoProject; scene: VideoS
               <Button variant="secondary" size="sm" className="flex-1 justify-center" onClick={() => act('move', () => api.videos.moveScene(video.id, scene.id, 1))}>
                 Later <ArrowRight className="h-3.5 w-3.5" />
               </Button>
-              <Button variant="danger" size="sm" onClick={() => act('remove-scene', () => api.videos.removeScene(video.id, scene.id))} title="Remove scene">
+              <Button variant="danger" size="sm" onClick={() => act('remove-scene', () => api.videos.removeScene(video.id, scene.id))} title="Remove scene" aria-label="Remove scene">
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
@@ -119,8 +125,7 @@ export function Inspector({ video, scene }: { video: VideoProject; scene: VideoS
             </div>
 
             <div className="rounded-lg border border-line bg-panel2 p-3 text-[11px] leading-relaxed text-muted">
-              FFmpeg mixes narration at full level, ducks the music bed under speech with a sidechain
-              compressor and normalises the final mix to −14 LUFS during render.
+              Narration plays at full level, the music ducks under speech, and the final mix is levelled during render.
             </div>
           </div>
         ) : null}
@@ -184,7 +189,7 @@ export function Inspector({ video, scene }: { video: VideoProject; scene: VideoS
               </Field>
             </div>
 
-            <div className="text-[11px] text-muted">Rendering cost estimate: {usd(1.5)} reserved per render, reconciled to actual worker time.</div>
+            <div className="text-[11px] text-muted">Rendering costs about {usd(1.5)} per render — adjusted to the actual render time.</div>
           </div>
         ) : null}
 

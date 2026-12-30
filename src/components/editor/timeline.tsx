@@ -16,9 +16,10 @@ export function Timeline({ video, playhead, onSelect }: { video: VideoProject; p
   const pct = (seconds: number) => `${(seconds / total) * 100}%`;
 
   return (
-    <Panel className="overflow-hidden">
-      <PanelHeader title="Timeline" subtitle="Scene-level editing · the manifest is the source of truth" action={<span className="font-mono text-[11px] text-muted">{mmss(total)}</span>} />
+    <Panel className="min-w-0 overflow-hidden">
+      <PanelHeader title="Timeline" subtitle="Click a scene to edit it" action={<span className="font-mono text-[11px] text-muted">{mmss(total)}</span>} />
 
+      <div className="overflow-x-auto">
       <div className="relative px-3 py-3">
         <div className="mb-2 flex items-center justify-between pl-[72px] font-mono text-[10px] text-muted">
           {[0, 0.25, 0.5, 0.75, 1].map((t) => (
@@ -93,6 +94,7 @@ export function Timeline({ video, playhead, onSelect }: { video: VideoProject; p
             <span className="absolute -left-1.5 -top-1 h-3 w-3 rounded-full bg-primary" />
           </div>
         </div>
+      </div>
       </div>
     </Panel>
   );

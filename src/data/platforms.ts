@@ -5,10 +5,13 @@ export interface PlatformMeta {
   provider: 'Google' | 'Meta';
   accountType: string;
   accent: string;
-  /** What the operator must set up before the first connect (SRS §13.1). */
+  /** What the creator should expect when they connect (creator words, no integration jargon). */
   requirement: string;
+  /** Technical scopes kept for the backend integration layer. */
   scopes: string[];
-  /** Capability summary from §5.6. */
+  /** Plain-language list of what the creator is allowing. */
+  permissions: string[];
+  /** Capability summary in creator words. */
   capabilities: { publishing: string; reels: string; metadata: string; notes: string };
   docsHint: string;
 }
@@ -19,45 +22,48 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
     provider: 'Google',
     accountType: 'Channel',
     accent: '#ff4d4d',
-    requirement: 'Google Cloud project · YouTube Data API v3 enabled · OAuth client ID (Web application)',
+    requirement: 'You will sign in to Google and allow Yippilo to upload videos to your channel.',
     scopes: ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly', 'openid email'],
+    permissions: ['Upload videos to your channel', 'Read your channel name and basic details'],
     capabilities: {
-      publishing: 'Resumable video uploads',
-      reels: 'Shorts-format uploads',
+      publishing: 'Upload videos and Shorts',
+      reels: 'Shorts format',
       metadata: 'Title, description, tags, privacy',
-      notes: 'Dedicated upload quota — retries must respect it (§5.6)',
+      notes: 'YouTube limits how many uploads a channel can make in a day, so we space out retries.',
     },
-    docsHint: 'quota allocation is an operational dependency, not a dev task',
+    docsHint: 'Use a channel you own',
   },
   FACEBOOK: {
     label: 'Facebook',
     provider: 'Meta',
     accountType: 'Page',
     accent: '#3b82f6',
-    requirement: 'Meta developer app · Facebook Login · Page permissions (pages_show_list, pages_manage_posts)',
+    requirement: 'You will sign in to Facebook and allow Yippilo to post to your Page.',
     scopes: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'business_management'],
+    permissions: ['Publish videos to your Page', 'Read your Page name and basic details'],
     capabilities: {
       publishing: 'Page video uploads',
-      reels: 'Supported Page Reels',
+      reels: 'Page Reels',
       metadata: 'Description / title as supported',
-      notes: 'Page access token must be verified before publishing',
+      notes: 'The Page connection is checked before every post.',
     },
-    docsHint: 'personal profiles cannot publish — a Page is required',
+    docsHint: 'Personal profiles cannot publish — a Page is required',
   },
   INSTAGRAM: {
     label: 'Instagram',
     provider: 'Meta',
     accountType: 'Professional account',
     accent: '#e1306c',
-    requirement: 'Meta developer app · Instagram professional account · instagram_content_publish permission',
+    requirement: 'You will sign in to Instagram and allow Yippilo to publish Reels to your account.',
     scopes: ['instagram_basic', 'instagram_content_publish', 'pages_show_list'],
+    permissions: ['Publish Reels and posts to your account', 'Read your account name and basic details'],
     capabilities: {
-      publishing: 'Reels + single media',
+      publishing: 'Reels and single posts',
       reels: 'Reels',
-      metadata: 'Caption + hashtags',
-      notes: 'Media must be reachable by Meta during publishing (see media delivery)',
+      metadata: 'Caption and hashtags',
+      notes: 'Instagram needs a link it can reach to fetch the finished video (see below).',
     },
-    docsHint: 'needs an eligible professional account linked to a Page',
+    docsHint: 'Needs a professional account linked to a Page',
   },
 };
 
@@ -88,22 +94,22 @@ export function isLocalStubEndpoint(baseUrl?: string | null): boolean {
   }
 }
 
-/** §3.2 — how a locally stored file gets to the platform. */
+/** How a locally stored file gets to the platform, in creator words. */
 export const MEDIA_DELIVERY_MODES = [
   {
     id: 'DIRECT_HTTPS',
-    label: 'Direct public HTTPS storage',
-    body: 'Point the workspace at a public bucket/CDN. Simplest, but every render is publicly reachable.',
+    label: 'Public link to your storage',
+    body: 'Point your studio at a public bucket or CDN. Simplest to set up, but every finished video is publicly reachable.',
   },
   {
     id: 'TEMP_HOSTING',
-    label: 'Temporary secure media hosting',
-    body: 'Recommended: mint an expiring signed URL, validate that the platform can fetch it, then revoke access after publishing.',
+    label: 'Temporary secure link',
+    body: 'Recommended: we create a private link that expires, check the platform can fetch it, then revoke it once the post is live.',
   },
   {
     id: 'PUBLISHING_RELAY',
     label: 'Hosted publishing relay',
-    body: 'Optional hosted service that pulls from the local instance and re-serves the file to Meta/Google with your token.',
+    body: 'An optional hosted service that fetches the video from your computer and passes it to YouTube or Instagram.',
   },
 ] as const;
 

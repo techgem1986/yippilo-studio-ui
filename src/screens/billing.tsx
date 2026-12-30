@@ -1,7 +1,7 @@
 import { Download, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Badge, Button, Panel, PanelHeader, Progress, StatTile, Tabs, type Tone } from '@/components/ui';
-import { TRANSACTION_TONE } from '@/data/labels';
+import { LEDGER_LABEL, TRANSACTION_TONE, TRANSACTION_TYPE_LABELS } from '@/data/labels';
 import type { Ledger } from '@/data/types';
 import { downloadCsv, dtShort, usd } from '@/lib/format';
 import { useApp } from '@/store/app-context';
@@ -31,7 +31,7 @@ export function BillingScreen() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Usage & billing</h1>
-          <p className="mt-1 text-xs text-muted">Two ledgers: BYOK estimated cost and platform-managed credits (§4.8)</p>
+          <p className="mt-1 text-xs text-muted">What you&rsquo;ve spent on your own AI keys, and what is left in your included credits.</p>
         </div>
         <Button variant="secondary" onClick={exportCsv}>
           <Download className="h-4 w-4" /> Export CSV
@@ -39,25 +39,25 @@ export function BillingScreen() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatTile label="Managed credit balance" value={usd(db.managedBalanceUsd)} icon={<Wallet className="h-4 w-4" />} tone="violet" />
-        <StatTile label="BYOK spend (30d)" value={usd(byokSpend)} icon={<Wallet className="h-4 w-4" />} tone="primary" hint={`${byokDebits.length} provider charges`} />
+        <StatTile label="Included credits" value={usd(db.managedBalanceUsd)} icon={<Wallet className="h-4 w-4" />} tone="violet" />
+        <StatTile label="Spent on your own keys (30d)" value={usd(byokSpend)} icon={<Wallet className="h-4 w-4" />} tone="primary" hint={`${byokDebits.length} charges`} />
         <StatTile label="Budget used" value={`${Math.round((budgetSpent / Math.max(1, budgetTotal)) * 100)}%`} icon={<Wallet className="h-4 w-4" />} tone="warning" hint={`${usd(budgetSpent)} of ${usd(budgetTotal, 0)}`} />
-        <StatTile label="Ledger entries" value={db.transactions.length} icon={<Wallet className="h-4 w-4" />} tone="success" />
+        <StatTile label="Entries" value={db.transactions.length} icon={<Wallet className="h-4 w-4" />} tone="success" />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
         <Panel className="overflow-hidden">
           <PanelHeader
             title="Transactions"
-            subtitle="Reserve before expensive operations, then reconcile against actual usage"
+            subtitle="We set money aside before a paid step, then adjust it to what it really cost."
             action={
               <Tabs<LedgerTab>
                 value={tab}
                 onChange={setTab}
                 items={[
                   { value: 'ALL', label: 'All' },
-                  { value: 'BYOK', label: 'BYOK' },
-                  { value: 'MANAGED', label: 'Managed' },
+                  { value: 'BYOK', label: 'Your own key' },
+                  { value: 'MANAGED', label: 'Included credits' },
                 ]}
               />
             }
@@ -67,8 +67,8 @@ export function BillingScreen() {
               <thead>
                 <tr>
                   <th>When</th>
-                  <th>Type</th>
-                  <th>Ledger</th>
+                  <th>What happened</th>
+                  <th>Paid with</th>
                   <th className="text-right">Amount</th>
                   <th>Description</th>
                 </tr>
@@ -78,10 +78,10 @@ export function BillingScreen() {
                   <tr key={t.id} className="hover:bg-panel2/50">
                     <td className="whitespace-nowrap text-[11px] text-muted">{dtShort(t.createdAt)}</td>
                     <td>
-                      <Badge tone={TRANSACTION_TONE[t.transactionType] as Tone}>{t.transactionType}</Badge>
+                      <Badge tone={TRANSACTION_TONE[t.transactionType] as Tone}>{TRANSACTION_TYPE_LABELS[t.transactionType] ?? t.transactionType}</Badge>
                     </td>
                     <td>
-                      <Badge tone={t.ledger === 'MANAGED' ? 'violet' : 'primary'}>{t.ledger}</Badge>
+                      <Badge tone={t.ledger === 'MANAGED' ? 'violet' : 'primary'}>{LEDGER_LABEL[t.ledger]}</Badge>
                     </td>
                     <td className={`text-right font-mono text-[11px] ${t.amount < 0 ? 'text-danger' : 'text-success'}`}>
                       {t.amount < 0 ? '−' : '+'}
@@ -96,7 +96,7 @@ export function BillingScreen() {
         </Panel>
 
         <Panel>
-          <PanelHeader title="Provider budgets" subtitle="Seeded demo usage only; generation limits are not enforced in this mock (FR-BILL-008)" />
+          <PanelHeader title="Provider budgets" subtitle="How much of each monthly budget you have used." />
           <div className="space-y-3 px-4 py-4">
             {db.credentials.map((cred) => {
               const provider = db.providers.find((p) => p.id === cred.providerId);
@@ -104,14 +104,14 @@ export function BillingScreen() {
               return (
                 <div key={cred.id}>
                   <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="truncate font-medium">{provider?.providerName ?? cred.providerId}</span>
+                    <span className="truncate font-medium">{provider?.providerName ?? 'Provider'}</span>
                     <span className="text-muted">
                       {usd(cred.spentUsd)} / {usd(cred.monthlyBudgetUsd, 0)}
                     </span>
                   </div>
                   <Progress value={pct} tone={pct > 85 ? 'danger' : pct > 60 ? 'warning' : 'primary'} />
                   <div className="mt-1 flex items-center justify-between text-[10px] text-muted">
-                    <span>{cred.billingMode}</span>
+                    <span>{LEDGER_LABEL[cred.billingMode]}</span>
                     <span>{cred.maskedSecret}</span>
                   </div>
                 </div>

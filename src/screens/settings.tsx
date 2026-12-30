@@ -38,7 +38,7 @@ export function SettingsScreen() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel>
-          <PanelHeader title="Workspace" subtitle="FR-WS-001 · data isolated per workspace (FR-WS-004)" />
+          <PanelHeader title="Workspace" subtitle="Each workspace keeps its own videos, series and settings." />
           <div className="space-y-3.5 px-4 py-4">
             <Field label="Workspace name">
               <Input value={form.name} onChange={(e) => updateForm({ name: e.target.value })} />
@@ -74,25 +74,26 @@ export function SettingsScreen() {
               Save workspace
             </Button>
             <div className="text-[11px] text-muted">
-              {ws?.workspaceType} workspace · owner {db.user.displayName} · {db.workspaces.length} workspaces on this machine
+              {ws?.workspaceType === 'TEAM' ? 'Team' : 'Personal'} workspace · owner {db.user.displayName} · {db.workspaces.length}{' '}
+              {db.workspaces.length === 1 ? 'workspace' : 'workspaces'} on this computer
             </div>
           </div>
         </Panel>
 
         <Panel>
-          <PanelHeader title="Security" subtitle="§10 target controls; production security is not integrated" />
+          <PanelHeader title="Security" subtitle="Demo studio: keys are masked and nothing is uploaded." />
           <div className="space-y-3 px-4 py-4 text-xs">
             <div className="flex items-center justify-between rounded-lg border border-line bg-panel2 px-3 py-2.5">
               <span className="flex items-center gap-2">
-                <KeyRound className="h-3.5 w-3.5 text-primary" /> Encryption key version
+                <KeyRound className="h-3.5 w-3.5 text-primary" /> Demo key version
               </span>
               <Badge tone="primary">{db.settings.encryptionKeyVersion}</Badge>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-line bg-panel2 px-3 py-2.5">
               <span className="flex items-center gap-2">
-                <ShieldCheck className="h-3.5 w-3.5 text-muted" /> Secret handling
+                <ShieldCheck className="h-3.5 w-3.5 text-muted" /> Keys and passwords
               </span>
-              <span className="text-muted">Prototype only · no secrets or passwords persisted</span>
+              <span className="text-muted">Demo only — nothing real is stored</span>
             </div>
             <Button
               variant="secondary"
@@ -102,10 +103,10 @@ export function SettingsScreen() {
                 if (result.ok) toast(`Demo key version changed → ${result.value}`, 'SUCCESS');
               }}
             >
-              <RefreshCcw className="h-3.5 w-3.5" /> Simulate key rotation
+              <RefreshCcw className="h-3.5 w-3.5" /> Rotate the demo key
             </Button>
             <p className="text-[11px] leading-relaxed text-muted">
-              Key rotation is a UI simulation. Production encryption and password hashing require the backend and are not active here.
+              Rotating is a demo — it just shows how key changes would look.
             </p>
           </div>
         </Panel>
@@ -122,14 +123,14 @@ export function SettingsScreen() {
         </Panel>
 
         <Panel>
-          <PanelHeader title="Runtime" subtitle="Local deployment profile (§9)" />
+          <PanelHeader title="Runtime" subtitle="How this studio is running." />
           <div className="space-y-2.5 px-4 py-4 text-[11px]">
             {[
-              ['API mode', 'mock (in-browser)'],
-              ['AI billing mode', db.settings.aiBillingMode],
-              ['Video renderer', db.settings.videoRenderer],
-              ['Storage bucket', db.settings.storageBucket],
-              ['Render concurrency', String(db.settings.renderWorkerConcurrency)],
+              ['Mode', 'Demo (in this browser)'],
+              ['Credits', db.settings.aiBillingMode === 'HYBRID' ? 'Own keys + included credits' : 'Own keys only'],
+              ['Video maker', db.settings.videoRenderer === 'FFMPEG' ? 'Built in' : db.settings.videoRenderer],
+              ['Media folder', db.settings.storageBucket],
+              ['Videos rendered at once', String(db.settings.renderWorkerConcurrency)],
             ].map(([k, v]) => (
               <div key={k} className="flex items-center justify-between">
                 <span className="text-muted">{k}</span>
@@ -142,10 +143,10 @@ export function SettingsScreen() {
       </div>
 
       <Panel>
-        <PanelHeader title="Demo data controls" subtitle="Export mock data or reset the seeded workspace; permanent workspace deletion is not implemented" />
+        <PanelHeader title="Demo data controls" subtitle="Download your studio data, or put the demo data back." />
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
           <div className="max-w-xl text-[11px] leading-relaxed text-muted">
-            Export contains mock data and masked placeholders only. Reset restores the demo seed; it does not delete a persisted workspace.
+            The export contains your demo data with keys masked. Resetting puts the demo data back; your session stays signed in.
           </div>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => downloadJson('yippilo-studio-workspace.json', db)}>
@@ -162,7 +163,7 @@ export function SettingsScreen() {
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
         title="Reset the demo workspace?"
-        subtitle="This cannot be undone in the prototype"
+        subtitle="This replaces everything with the demo data."
         width="max-w-md"
         footer={
           <>

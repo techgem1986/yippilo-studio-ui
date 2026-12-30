@@ -23,24 +23,26 @@ const AUTH_TONE: Record<AuthorizationStatusDto, Tone> = {
   REVOKED: 'neutral',
 };
 
-/** SRS §3.2 media-delivery modes with the backend enum values. */
+/** How a locally stored video reaches the platform, in creator words. */
 const DELIVERY_MODES: { id: MediaDeliveryModeDto; label: string; body: string }[] = [
   {
     id: 'DIRECT_PUBLIC_HTTPS',
-    label: 'Direct public HTTPS storage',
-    body: 'Point the workspace at a public bucket/CDN. Simplest, but every render is publicly reachable.',
+    label: 'Public link to your storage',
+    body: 'Point your studio at a public bucket or CDN. Simplest to set up, but every finished video is publicly reachable.',
   },
   {
     id: 'TEMPORARY_SIGNED_HOSTING',
-    label: 'Temporary secure media hosting',
-    body: 'Recommended: mint an expiring signed URL, validate that the platform can fetch it, then revoke access after publishing.',
+    label: 'Temporary secure link',
+    body: 'Recommended: we create a private link that expires, check the platform can fetch it, then revoke it once the post is live.',
   },
   {
     id: 'HOSTED_RELAY',
     label: 'Hosted publishing relay',
-    body: 'Optional hosted service that pulls from the local instance and re-serves the file to Meta/Google with your token.',
+    body: 'An optional hosted service that fetches the video from your computer and passes it to YouTube or Instagram.',
   },
 ];
+
+const deliveryLabel = (mode: string) => DELIVERY_MODES.find((option) => option.id === mode)?.label ?? 'Temporary secure link';
 
 /** OAuth callback failures (`/platforms?error=`) mapped to plain-language copy. */
 const OUTCOME_ERRORS: Record<string, string> = {
@@ -236,7 +238,7 @@ export function HttpPlatformsScreen({
       setPublicBaseUrl(updated.publicBaseUrl ?? '');
       setTtl(String(updated.signedUrlTtlSeconds));
       setDeliveryOpen(false);
-      return `Media delivery set to ${updated.mode}.`;
+      return `How your video reaches the platform set to “${deliveryLabel(updated.mode)}”.`;
     });
   }
 
@@ -482,8 +484,8 @@ export function HttpPlatformsScreen({
 
       <Panel>
         <PanelHeader
-          title="Media delivery"
-          subtitle="Publishing uses an expiring, reachability-checked URL (SRS §3.2)"
+          title="How your video reaches YouTube"
+          subtitle="Publishing uses a link that expires and is checked first."
           action={
             isAdmin ? (
               <Button variant="ghost" size="sm" onClick={() => setDeliveryOpen((open) => !open)}>
@@ -495,7 +497,7 @@ export function HttpPlatformsScreen({
         <div className="space-y-3 px-4 py-3">
           {delivery ? (
             <div className="text-[11px] text-muted">
-              Current mode: <span className="font-medium text-body">{delivery.mode}</span> ·{' '}
+              Current choice: <span className="font-medium text-body">{deliveryLabel(delivery.mode)}</span> ·{' '}
               {delivery.ready ? (
                 <span className="text-success">ready</span>
               ) : (
