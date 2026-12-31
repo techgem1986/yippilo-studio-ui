@@ -1,56 +1,36 @@
 import type { CSSProperties } from 'react';
+import { Check } from 'lucide-react';
 import { ChoiceCard, StepHeading } from '@/components/journey/journey-chrome';
-import type { JourneyCaptionStyle } from '@/data/journey-catalog';
+import { captionStyleSample } from '@/data/journey-catalog';
+import type { JourneyCaptionSample, JourneyCaptionStyle } from '@/data/journey-catalog';
+import { cn } from '@/lib/utils';
 
-/** Decorative sample of how each caption style renders the word it is currently speaking. */
-function CaptionSample({ id }: { id: string }) {
-  const word = 'FOUND';
-  const base: CSSProperties = { fontWeight: 800, letterSpacing: '0.02em' };
-  switch (id) {
-    case 'bold-stroke':
-      return (
-        <span style={{ ...base, color: '#fff', WebkitTextStroke: '3px #000', paintOrder: 'stroke fill' }}>{word}</span>
-      );
-    case 'red-highlight':
-      return (
-        <span className="flex flex-col items-center gap-1">
-          <span className="h-4 w-1.5 rounded-sm bg-red-500" aria-hidden />
-          <span style={{ ...base, color: '#fff', textShadow: '0 2px 0 #000' }}>{word}</span>
-        </span>
-      );
-    case 'sleek':
-      return (
-        <span className="flex flex-col items-center gap-1">
-          <span className="h-4 w-1.5 rounded-sm bg-white/80" aria-hidden />
-          <span style={{ ...base, color: '#fff', textShadow: '0 0 12px rgba(255,255,255,0.95)' }}>{word}</span>
-        </span>
-      );
-    case 'karaoke':
-      return (
-        <span className="flex flex-col items-center gap-1">
-          <span className="rounded-md bg-violet-600 px-1 py-0.5 text-sm leading-none text-white">I</span>
-          <span style={{ ...base, color: '#fff', textShadow: '0 2px 0 #000' }}>{word}</span>
-        </span>
-      );
-    case 'majestic':
-      return (
-        <span className="flex flex-col items-center gap-1">
-          <span className="h-4 w-1 -skew-x-12 rounded-sm bg-white/85" aria-hidden />
-          <span style={{ ...base, fontStyle: 'italic', color: '#fff', textShadow: '0 3px 6px rgba(0,0,0,0.9)' }}>{word}</span>
-        </span>
-      );
-    case 'beast':
-      return <span style={{ ...base, fontStyle: 'italic', fontSize: '1.4rem', color: '#fff', textShadow: '0 3px 4px rgba(0,0,0,0.95)' }}>I</span>;
-    case 'classic':
-      return <span style={{ fontFamily: 'Georgia, serif', fontSize: '1.4rem', color: '#fff' }}>I</span>;
-    case 'minimal':
-      return <span style={{ color: '#fff', fontSize: '1.25rem', letterSpacing: '0.08em' }}>i</span>;
-    default:
-      return <span style={{ ...base, color: '#fff', textShadow: '2px 2px 0 #000' }}>{word}</span>;
-  }
+/** Inline CSS of a caption style's preview word. */
+function sampleStyle(sample: JourneyCaptionSample): CSSProperties {
+  return {
+    fontFamily: sample.fontFamily,
+    fontWeight: sample.fontWeight,
+    fontStyle: sample.fontStyle,
+    textTransform: sample.textTransform,
+    letterSpacing: sample.letterSpacing,
+    fontSize: sample.fontSize,
+    lineHeight: 1.1,
+    color: sample.color,
+    WebkitTextStroke: sample.webkitTextStroke,
+    paintOrder: sample.paintOrder,
+    textShadow: sample.textShadow,
+    filter: sample.filter,
+    background: sample.background,
+    padding: sample.padding,
+    borderRadius: sample.borderRadius,
+  };
 }
 
-/** Step 5 — how burned-in captions look in the finished video. */
+/**
+ * Step 5 — how burned-in captions look in the finished video. Each card shows a thumbnail of the
+ * style's word on a dark frame (the look the renderer burns into the video), with the style name
+ * underneath.
+ */
 export function CaptionStyleStep({
   styles,
   value,
@@ -65,24 +45,43 @@ export function CaptionStyleStep({
     <div className="space-y-5">
       <StepHeading step={5} title="Caption Style" hint="Choose how captions will appear in your video." />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Caption style">
-        {styles.map((style) => (
-          <ChoiceCard
-            key={style.id}
-            name="journey-caption-style"
-            value={style.id}
-            checked={value === style.id}
-            onSelect={() => onChange(style.id)}
-            className="flex-col gap-2.5 p-2.5"
-          >
-            <span
-              aria-hidden
-              className="grid h-20 w-full place-items-center rounded-lg bg-neutral-700 text-neutral-50"
+        {styles.map((style) => {
+          const sample = captionStyleSample(style.id);
+          const isSelected = value === style.id;
+          return (
+            <ChoiceCard
+              key={style.id}
+              name="journey-caption-style"
+              value={style.id}
+              checked={isSelected}
+              onSelect={() => onChange(style.id)}
+              className={cn(
+                'group flex-col items-stretch gap-0 overflow-hidden rounded-2xl p-0 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg',
+                isSelected && 'ring-2 ring-primary/70',
+              )}
             >
-              <CaptionSample id={style.id} />
-            </span>
-            <span className="block px-0.5 text-sm font-medium">{style.name}</span>
-          </ChoiceCard>
-        ))}
+              <span
+                aria-hidden
+                className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-t-[calc(1rem-1px)] bg-gradient-to-b from-neutral-600 to-neutral-800 px-2 text-center"
+              >
+                <span style={sampleStyle(sample)}>{sample.text}</span>
+                {isSelected ? (
+                  <span className="pointer-events-none absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-primary text-white shadow-md shadow-black/30">
+                    <Check className="h-4 w-4" strokeWidth={3} aria-hidden />
+                  </span>
+                ) : null}
+              </span>
+              <span
+                className={cn(
+                  'block truncate px-2.5 py-2.5 text-sm font-medium',
+                  isSelected && 'text-primary',
+                )}
+              >
+                {style.name}
+              </span>
+            </ChoiceCard>
+          );
+        })}
       </div>
       <p className="text-[11px] text-muted">
         {selected

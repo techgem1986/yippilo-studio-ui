@@ -73,6 +73,41 @@ const JOURNEY_NICHES: JourneyNiche[] = [
     tone: 'Playful',
     audience: 'Parents and young children',
   },
+  {
+    id: 'school-gossip',
+    name: 'School gossip',
+    description: 'Viral school gossip stories and hallway drama, told like you heard it first.',
+    tone: 'Conversational',
+    audience: 'Teens and young adults',
+  },
+  {
+    id: 'act-of-kindness',
+    name: 'Act of kindness',
+    description: 'Heartwarming stories of everyday kindness that restore your faith in people.',
+    tone: 'Warm',
+    audience: 'General audience',
+  },
+  {
+    id: 'biblical-stories',
+    name: 'Biblical stories',
+    description: 'Dramatic retellings of the most famous stories from the Bible.',
+    tone: 'Documentary',
+    audience: 'Faith and history fans',
+  },
+  {
+    id: 'anime-stories',
+    name: 'Anime stories',
+    description: 'Anime-style stories with dramatic twists and larger-than-life characters.',
+    tone: 'Playful',
+    audience: 'Anime fans',
+  },
+  {
+    id: 'heists',
+    name: 'Heists',
+    description: 'Real and legendary heist stories — the plan, the crew and the getaway.',
+    tone: 'Calm',
+    audience: 'Crime and thriller fans',
+  },
 ];
 
 export interface JourneyLanguage {
@@ -251,7 +286,191 @@ const JOURNEY_CAPTION_STYLES: JourneyCaptionStyle[] = [
   { id: 'classic', name: 'Classic', wordByWord: false },
   { id: 'minimal', name: 'Minimal', wordByWord: false },
   { id: 'shadow-pop', name: 'Shadow Pop', wordByWord: true },
+  { id: 'elegant', name: 'Elegant', wordByWord: true },
+  { id: 'pixel', name: 'Pixel', wordByWord: true },
+  { id: 'clarity', name: 'Clarity', wordByWord: true },
 ];
+
+/**
+ * Font stacks for the caption previews. The first family of each stack is the bundled face
+ * (`src/styles.css` → `public/fonts`, all SIL OFL) so the card renders in the typeface the style is
+ * named for; the system stack behind it paints the card while the face is still loading.
+ */
+const CAPTION_SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Inter, Roboto, sans-serif";
+const CAPTION_SERIF = "Georgia, 'Times New Roman', serif";
+const CAPTION_MONO = "ui-monospace, SFMono-Regular, Menlo, 'Courier New', monospace";
+
+/**
+ * How a caption style draws the word it is currently speaking. The thumbnail of each style card is
+ * rendered from this, so the card previews the same look the studio burns into the finished video
+ * (`CaptionStyleCatalog` on the service holds the matching render specs).
+ */
+export interface JourneyCaptionSample {
+  /** The word the card previews, drawn exactly like the burned-in caption. */
+  text: string;
+  fontFamily: string;
+  fontWeight: number;
+  fontStyle?: 'italic';
+  textTransform?: 'uppercase' | 'lowercase';
+  letterSpacing?: string;
+  fontSize: string;
+  color: string;
+  /** Outline drawn around the glyphs (`-webkit-text-stroke`) and its paint order. */
+  webkitTextStroke?: string;
+  paintOrder?: 'stroke';
+  textShadow?: string;
+  filter?: string;
+  /** Backdrop of the highlighted (currently spoken) word. */
+  background?: string;
+  padding?: string;
+  borderRadius?: string;
+}
+
+const CAPTION_STYLE_SAMPLES: Record<string, JourneyCaptionSample> = {
+  'bold-stroke': {
+    text: 'Sample',
+    // Poppins Black stands in for FacelessReels' "The Bold Font", which is personal-use only.
+    fontFamily: `Poppins, ${CAPTION_SANS}`,
+    fontWeight: 900,
+    textTransform: 'uppercase',
+    letterSpacing: '0.02em',
+    fontSize: '1.35rem',
+    color: '#ffffff',
+    webkitTextStroke: '4px #000000',
+    paintOrder: 'stroke',
+    textShadow: '0 2px 6px rgba(0,0,0,0.7)',
+  },
+  'red-highlight': {
+    text: 'Sample',
+    fontFamily: `Poppins, ${CAPTION_SANS}`,
+    fontWeight: 900,
+    textTransform: 'uppercase',
+    fontSize: '1.3rem',
+    color: '#ff3b30',
+    textShadow:
+      '-3px -3px 6px #000, 3px -3px 6px #000, -3px 3px 6px #000, 3px 3px 6px #000, 0 0 16px rgba(0,0,0,0.9)',
+    filter: 'drop-shadow(0 0 8px rgba(255,59,48,0.55))',
+  },
+  sleek: {
+    text: 'Sample',
+    fontFamily: `Montserrat, ${CAPTION_SANS}`,
+    fontWeight: 900,
+    fontSize: '1.3rem',
+    color: '#ffffff',
+    filter: 'drop-shadow(0 0 3px rgba(255,255,255,1))',
+    textShadow:
+      '0 2px 6px rgba(0,0,0,1), 0 2px 14px rgba(20,20,20,1), 0 0 24px rgba(80,80,80,0.8)',
+  },
+  karaoke: {
+    text: 'Sample',
+    fontFamily: `'DM Sans', ${CAPTION_SANS}`,
+    fontWeight: 900,
+    letterSpacing: '-0.02em',
+    fontSize: '1.3rem',
+    color: '#ffffff',
+    background: 'rgba(109, 14, 241, 0.9)',
+    padding: '0.08em 0.22em',
+    borderRadius: '0.2em',
+    textShadow: '0 4px 12px rgba(0,0,0,0.9)',
+  },
+  majestic: {
+    text: 'Sample',
+    fontFamily: `Oswald, 'Arial Narrow', ${CAPTION_SANS}`,
+    fontWeight: 700,
+    textTransform: 'uppercase',
+    letterSpacing: '0.01em',
+    fontSize: '1.3rem',
+    color: '#ffffff',
+    textShadow:
+      '0 4px 12px rgba(0,0,0,1), 0 8px 24px rgba(0,0,0,0.95), 0 14px 36px rgba(0,0,0,0.9)',
+  },
+  beast: {
+    text: 'Sample',
+    // Luckiest Guy stands in for FacelessReels' "Komika Axis", which is personal-use only.
+    fontFamily: `'Luckiest Guy', 'Trebuchet MS', ${CAPTION_SANS}`,
+    fontWeight: 800,
+    textTransform: 'uppercase',
+    fontSize: '1.3rem',
+    color: '#ffffff',
+    webkitTextStroke: '6px #000000',
+    paintOrder: 'stroke',
+    textShadow: '0 2px 8px rgba(0,0,0,0.7)',
+  },
+  classic: {
+    text: 'Sample',
+    // Gelasio is metric-compatible with Georgia, so the card and the burned-in caption agree
+    // even on machines that ship no Georgia.
+    fontFamily: `Gelasio, ${CAPTION_SERIF}`,
+    fontWeight: 400,
+    fontSize: '1.4rem',
+    color: '#ffffff',
+    textShadow: '2px 2px 4px rgba(0,0,0,0.9)',
+  },
+  minimal: {
+    text: 'sample',
+    fontFamily: `Inter, ${CAPTION_SANS}`,
+    fontWeight: 400,
+    textTransform: 'lowercase',
+    letterSpacing: '0.08em',
+    fontSize: '1.15rem',
+    color: '#ffffff',
+    textShadow: '0 1px 4px rgba(0,0,0,0.85)',
+  },
+  'shadow-pop': {
+    text: 'Sample',
+    fontFamily: `Inter, ${CAPTION_SANS}`,
+    fontWeight: 800,
+    textTransform: 'uppercase',
+    fontSize: '1.35rem',
+    color: '#ffffff',
+    textShadow: '2px 2px 0 #000000, 0 6px 14px rgba(0,0,0,0.75)',
+  },
+  elegant: {
+    text: 'Sample',
+    fontFamily: `'Cormorant Garamond', ${CAPTION_SERIF}`,
+    fontWeight: 600,
+    fontSize: '1.6rem',
+    color: '#ffffff',
+    textShadow: '3px 3px 4px rgba(0,0,0,1), 4px 4px 10px rgba(0,0,0,0.9)',
+  },
+  pixel: {
+    text: 'Sample',
+    fontFamily: `'Press Start 2P', ${CAPTION_MONO}`,
+    fontWeight: 400,
+    textTransform: 'uppercase',
+    letterSpacing: '0.02em',
+    fontSize: '0.95rem',
+    color: '#ffffff',
+    webkitTextStroke: '3px #000000',
+    paintOrder: 'stroke',
+    textShadow: '0 2px 6px rgba(0,0,0,0.8)',
+  },
+  clarity: {
+    text: 'sample',
+    fontFamily: `Inter, ${CAPTION_SANS}`,
+    fontWeight: 800,
+    textTransform: 'lowercase',
+    letterSpacing: '-0.03em',
+    fontSize: '1.35rem',
+    color: '#ffffff',
+    textShadow: '0 3px 8px rgba(0,0,0,0.8), 0 8px 20px rgba(0,0,0,0.6)',
+  },
+};
+
+/** Fallback preview for a caption style this UI build does not know about. */
+const DEFAULT_CAPTION_SAMPLE: JourneyCaptionSample = {
+  text: 'Sample',
+  fontFamily: CAPTION_SANS,
+  fontWeight: 800,
+  fontSize: '1.3rem',
+  color: '#ffffff',
+  textShadow: '2px 2px 0 #000000',
+};
+
+/** Preview styling of a caption style; unknown ids fall back to a plain bold sample. */
+export function captionStyleSample(id: string): JourneyCaptionSample {
+  return CAPTION_STYLE_SAMPLES[id] ?? DEFAULT_CAPTION_SAMPLE;
+}
 
 export type JourneyEffectId = 'GLITCH' | 'ANIMATED_HOOK';
 
