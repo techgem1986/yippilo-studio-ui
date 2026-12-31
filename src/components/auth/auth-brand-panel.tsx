@@ -2,15 +2,16 @@ import { CalendarClock, KeyRound, Lock, Sparkles } from 'lucide-react';
 
 /**
  * Marketing panel shown next to the signed-out forms (sign in and create account). Written for a
- * creator, not for whoever installed the app (COPY-001).
+ * creator, not for whoever installed the app (COPY-001). Every tile's body supports its title
+ * (COPY-007).
  */
-export function AuthBrandPanel({ isHttp }: { isHttp: boolean }) {
+export function AuthBrandPanel() {
   const tiles = [
-    { icon: KeyRound, title: 'Bring your own AI key', body: 'Connect the AI service you already pay for, or use included credits.' },
+    { icon: KeyRound, title: 'Bring your own AI key', body: 'Connect the AI service you already pay for, or use studio credits.' },
     {
       icon: Lock,
-      title: 'Your videos stay on this computer',
-      body: isHttp ? 'The studio runs locally and signs you in with a secure session.' : 'Nothing leaves your machine unless you publish it.',
+      title: 'Your videos stay in your studio',
+      body: 'Your scripts, videos and connected accounts stay private to your account.',
     },
     { icon: CalendarClock, title: 'Schedule to YouTube, Facebook and Instagram', body: 'Approve every post yourself, or let a series publish on its own.' },
     { icon: Sparkles, title: 'Make faceless Shorts and Reels', body: 'Scripts, AI visuals, voice-over and scheduling in one place.' },
@@ -25,7 +26,7 @@ export function AuthBrandPanel({ isHttp }: { isHttp: boolean }) {
         </span>
         <div>
           <div className="text-sm font-semibold leading-none">Yippilo Studio</div>
-          <div className="mt-1 text-[10px] uppercase tracking-[0.18em] text-muted">AI faceless video automation</div>
+          <div className="mt-1 text-[10px] text-muted">AI faceless video automation</div>
         </div>
       </div>
 

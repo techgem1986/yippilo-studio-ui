@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   BudgetDto,
   CapabilityDto,
@@ -9,13 +9,40 @@ import type {
   TaskTypeDto,
   UsageSummaryDto,
 } from '@/api/contracts';
-import { describeHttpError } from '@/api/http-client';
+import { toErrorBanner } from '@/api/http-client';
 import { httpClient } from '@/api/transport';
-import { Badge, Button, Field, Input, Panel, PanelHeader, Progress, Select, Switch } from '@/components/ui';
+import { Badge, Button, ErrorBanner, Field, Input, Panel, PanelHeader, Progress, Select, Switch } from '@/components/ui';
+import type { BannerError } from '@/components/ui';
 import { CAPABILITY_LABELS, HEALTH_LABELS, VALIDATION_LABELS, VALIDATION_TONE } from '@/data/labels';
 import { PROVIDER_PRESETS } from '@/data/provider-presets';
 import { TASK_LABELS } from '@/data/types';
 import type { TaskType } from '@/data/types';
+import { usd } from '@/lib/format';
+
+const MODELS_PER_PAGE = 15;
+
+const BUDGET_SCOPE_LABELS: Record<string, string> = {
+  CREDENTIAL: 'One API key',
+  WORKSPACE: 'Whole studio',
+  GLOBAL: 'Whole studio',
+};
+
+const BUDGET_PERIOD_LABELS: Record<string, string> = {
+  DAILY: 'Daily',
+  MONTHLY: 'Monthly',
+  WEEKLY: 'Weekly',
+};
+
+/** `1 retry`, `2 retries` — never `1 retries` (COPY-003). */
+function retryLabel(count: number): string {
+  return `${count} ${count === 1 ? 'retry' : 'retries'}`;
+}
+
+/** Only the hidden part of a stored key is shown — `••••••••68d9`, never the provider prefix. */
+function keyMask(maskedSecret: string): string {
+  const bullets = maskedSecret.indexOf('•');
+  return bullets > 0 ? maskedSecret.slice(bullets) : maskedSecret;
+}
 
 const TASK_CAPABILITY: Record<TaskTypeDto, string> = {
   TOPIC_IDEATION: 'TEXT',
@@ -36,15 +63,12 @@ const HEALTH_TONE: Record<ProviderDto['health'], 'success' | 'warning' | 'danger
   UNKNOWN: 'neutral',
 };
 
-function usd(value: number): string {
-  return `$${value.toFixed(Math.abs(value) < 0.01 ? 4 : 2)}`;
-}
-
 /**
- * HTTP-mode AI Provider Hub (T024). Every action is backed by the persisted `/api/v1` provider
- * endpoints: no mock data is rendered and secrets are only ever shown as masked values.
+ * AI Provider Hub (T024) for platform administrators. Every action is backed by the persisted
+ * `/api/v1` provider endpoints: nothing is faked in the browser and secrets are only ever shown as
+ * masked values.
  */
-export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | null }) {
+export function HttpProvidersScreen() {
   const defaultPreset = PROVIDER_PRESETS[PROVIDER_PRESETS.length - 1];
   const [providers, setProviders] = useState<ProviderDto[]>([]);
   const [credentials, setCredentials] = useState<CredentialDto[]>([]);
@@ -54,8 +78,11 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
   const [usage, setUsage] = useState<UsageSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | BannerError | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [modelsOpen, setModelsOpen] = useState(false);
+  const [modelQuery, setModelQuery] = useState('');
+  const [modelPage, setModelPage] = useState(0);
 
   const [presetCode, setPresetCode] = useState(defaultPreset.providerCode);
   const [providerName, setProviderName] = useState(defaultPreset.providerName);
@@ -71,10 +98,23 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
   const [urlEdit, setUrlEdit] = useState<{ id: string; value: string } | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
+  // FLOW-003: the catalogue can hold hundreds of models, so the list is collapsed by default,
+  // searchable and paged (15 rows = 90 capability chips at most in the DOM).
+  const filteredModels = useMemo(() => {
+    const needle = modelQuery.trim().toLowerCase();
+    if (!needle) return models;
+    return models.filter((model) =>
+      `${model.displayName} ${model.externalModelId}`.toLowerCase().includes(needle),
+    );
+  }, [models, modelQuery]);
+  const modelPageCount = Math.max(1, Math.ceil(filteredModels.length / MODELS_PER_PAGE));
+  const safeModelPage = Math.min(modelPage, modelPageCount - 1);
+  const visibleModels = filteredModels.slice(
+    safeModelPage * MODELS_PER_PAGE,
+    safeModelPage * MODELS_PER_PAGE + MODELS_PER_PAGE,
+  );
+
   const load = useCallback(async () => {
-    if (!workspaceId) {
-      return;
-    }
     try {
       const [providerList, credentialList, modelList, mappingList, budgetList, summary] =
         await Promise.all([
@@ -94,44 +134,16 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
       setCredProviderId((current) => current || providerList[0]?.id || '');
       setError(null);
     } catch (err) {
-      setError(describeHttpError(err));
+      setError(toErrorBanner(err));
     } finally {
       setLoading(false);
     }
-  }, [workspaceId]);
+  }, []);
 
   useEffect(() => {
-    if (!workspaceId) return;
-    let active = true;
-    Promise.all([
-      httpClient.listProviders(),
-      httpClient.listCredentials(),
-      httpClient.listModels(),
-      httpClient.listTaskMappings(),
-      httpClient.listBudgets(),
-      httpClient.usageSummary(),
-    ])
-      .then(([providerList, credentialList, modelList, mappingList, budgetList, summary]) => {
-        if (!active) return;
-        setProviders(providerList);
-        setCredentials(credentialList);
-        setModels(modelList);
-        setMappings(mappingList);
-        setBudgets(budgetList);
-        setUsage(summary);
-        setCredProviderId((current) => current || providerList[0]?.id || '');
-        setError(null);
-      })
-      .catch((err: unknown) => {
-        if (active) setError(describeHttpError(err));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [workspaceId]);
+    // The fetch resolves on a later tick, so the effect never sets state synchronously.
+    void Promise.resolve().then(load);
+  }, [load]);
 
   async function run(label: string, action: () => Promise<string | void>) {
     setBusy(label);
@@ -142,7 +154,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
       await load();
       if (result) setMessage(result);
     } catch (err) {
-      setError(describeHttpError(err));
+      setError(toErrorBanner(err));
     } finally {
       setBusy(null);
     }
@@ -151,22 +163,20 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
   const header = (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight">AI providers</h1>
+        <h1 className="text-xl font-semibold tracking-tight">AI Providers</h1>
         <p className="mt-1 text-xs text-muted">
-          {providers.length} providers configured · {credentials.length} credentials masked · provider
-          hub backed by the local API
+          {providers.length} AI services connected · {credentials.length} API{' '}
+          {credentials.length === 1 ? 'key' : 'keys'} saved
         </p>
       </div>
     </div>
   );
 
-  if (!workspaceId) {
+  if (!loading && providers.length === 0 && credentials.length === 0 && error) {
     return (
       <div className="space-y-5">
         {header}
-        <Panel className="p-6 text-xs text-muted">
-          Select a workspace to manage AI providers and credentials.
-        </Panel>
+        <ErrorBanner error={error} />
       </div>
     );
   }
@@ -213,7 +223,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
       setCredName('');
       setCredKey('');
       setCredBudget('');
-      return 'Credential added (encrypted at rest; secret masked).';
+      return 'API key saved (encrypted at rest; the key itself is never shown again).';
     });
   }
 
@@ -239,7 +249,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
       await httpClient.deleteProvider(provider.id);
       setDeleteConfirmId(null);
       if (urlEdit?.id === provider.id) setUrlEdit(null);
-      return `Removed provider ${provider.providerName} from this workspace. Workspace credentials and routes were removed.`;
+      return `Removed ${provider.providerName}. Its credentials and task routes were removed too.`;
     });
   }
 
@@ -269,7 +279,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
   function removeCredential(credential: CredentialDto) {
     void run(`delete-${credential.id}`, async () => {
       await httpClient.deleteCredential(credential.id);
-      return `Removed credential ${credential.credentialName}.`;
+      return `Removed API key ${credential.credentialName}.`;
     });
   }
 
@@ -339,18 +349,11 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
   return (
     <div className="space-y-5">
       {header}
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
-        >
-          {error}
-        </div>
-      ) : null}
+      {error ? <ErrorBanner error={error} /> : null}
       {message ? (
         <div
           role="status"
-          className="rounded-lg border border-success/40 bg-success/10 px-4 py-2.5 text-xs text-success"
+          className="rounded-lg border border-success/40 bg-success/10 px-4 py-3 text-xs text-success"
         >
           {message}
         </div>
@@ -358,23 +361,23 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
 
       <div className="grid gap-4 sm:grid-cols-4">
         <Panel className="px-4 py-3">
-          <div className="text-lg font-semibold leading-none">{providers.length}</div>
-          <div className="mt-1 text-[11px] uppercase tracking-wide text-muted">Providers</div>
+          <div className="text-xl font-semibold tracking-tight">{providers.length}</div>
+          <div className="mt-1 text-[11px] text-muted">Providers</div>
         </Panel>
         <Panel className="px-4 py-3">
-          <div className="text-lg font-semibold leading-none">{credentials.length}</div>
-          <div className="mt-1 text-[11px] uppercase tracking-wide text-muted">Credentials</div>
+          <div className="text-xl font-semibold tracking-tight">{credentials.length}</div>
+          <div className="mt-1 text-[11px] text-muted">API keys</div>
         </Panel>
         <Panel className="px-4 py-3">
-          <div className="text-lg font-semibold leading-none">{models.length}</div>
-          <div className="mt-1 text-[11px] uppercase tracking-wide text-muted">Models</div>
+          <div className="text-xl font-semibold tracking-tight">{models.length}</div>
+          <div className="mt-1 text-[11px] text-muted">Models</div>
         </Panel>
         <Panel className="px-4 py-3">
-          <div className="text-lg font-semibold leading-none">
+          <div className="text-xl font-semibold tracking-tight">
             {usage ? usd(usage.estimatedCostUsd) : '—'}
           </div>
-          <div className="mt-1 text-[11px] uppercase tracking-wide text-muted">
-            Est. spend (30d) · {usage ? usage.requests : 0} calls
+          <div className="mt-1 text-[11px] text-muted">
+            Estimated spend (30d) · {usage ? usage.requests : 0} calls
           </div>
         </Panel>
       </div>
@@ -382,14 +385,19 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
       <Panel>
         <PanelHeader
           title="Register provider"
-          subtitle="Built-in providers are seeded from the adapter catalog. Use openai_compatible for a custom endpoint (SSRF-validated; loopback only in the local-model profile)."
+          subtitle={
+            <span title="Built-in providers come from the adapter catalog; a custom endpoint uses the openai_compatible adapter (SSRF-validated; loopback only in the local-model profile).">
+              Add an AI service. Choose a preset, or use an OpenAI-compatible endpoint to connect your
+              own service.
+            </span>
+          }
         />
         <form onSubmit={registerProvider} className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Provider template">
             <Select value={presetCode} onChange={(event) => pickPreset(event.target.value)}>
               {PROVIDER_PRESETS.map((preset) => (
                 <option key={preset.providerCode} value={preset.providerCode}>
-                  {preset.providerName} · {preset.providerCode}
+                  {preset.providerName}
                 </option>
               ))}
             </Select>
@@ -428,9 +436,9 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
       <Panel>
         <PanelHeader
           title="Providers"
-          subtitle={`${providers.length} provider${providers.length === 1 ? '' : 's'} · secrets are never returned`}
+          subtitle={`${providers.length} provider${providers.length === 1 ? '' : 's'} · API keys are never shown`}
         />
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto px-1 pb-1">
           <table className="table-base">
             <thead>
               <tr>
@@ -448,15 +456,14 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                   <tr>
                     <td>
                       <div className="text-xs font-semibold">{provider.providerName}</div>
-                      <div className="font-mono text-[10px] text-muted">
-                        {provider.providerCode}
-                        {provider.customEndpoint ? ' · custom' : ''}
-                      </div>
+                      {provider.customEndpoint ? (
+                        <div className="mt-0.5 text-[11px] text-muted">Custom endpoint</div>
+                      ) : null}
                     </td>
-                    <td className="max-w-[220px] font-mono text-[10px] text-muted">
-                      <div className="truncate">{provider.baseUrl}</div>
+                    <td className="max-w-[220px] text-[11px] text-muted">
+                      <div className="truncate" title={provider.baseUrl}>{provider.baseUrl}</div>
                       {provider.baseUrl.includes('YOUR_ACCOUNT_ID') ? (
-                        <div className="mt-0.5 font-sans text-[10px] text-warning">
+                        <div className="mt-0.5 text-[11px] text-warning">
                           Set your account id with <strong>Edit URL</strong>
                         </div>
                       ) : null}
@@ -533,7 +540,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                       ) : (
                         <Button
                           size="sm"
-                          variant="ghost"
+                          variant="danger"
                           aria-label={`Delete provider ${provider.providerName}`}
                           onClick={() => setDeleteConfirmId(provider.id)}
                         >
@@ -598,14 +605,14 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
 
       <Panel>
         <PanelHeader
-          title="Credentials"
-          subtitle="Keys are encrypted at rest; only masked values are shown."
+          title="API keys"
+          subtitle="Keys are encrypted at rest; only the hidden value is ever shown."
         />
         <form
           onSubmit={addCredential}
           className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-5"
         >
-          <Field label="Credential provider">
+          <Field label="AI service">
             <Select
               value={credProviderId}
               onChange={(event) => setCredProviderId(event.target.value)}
@@ -617,7 +624,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
               ))}
             </Select>
           </Field>
-          <Field label="Credential name">
+          <Field label="Key name">
             <Input
               value={credName}
               onChange={(event) => setCredName(event.target.value)}
@@ -627,15 +634,15 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
             />
           </Field>
           <Field
-            label="Billing mode"
-            hint="BYOK = your own provider API key (uses your provider account). MANAGED = platform credits via a hosted billing gateway, which is not configured in this local build — keep BYOK."
+            label="Who pays for it"
+            hint="Use your own API key from the provider. Studio credits are not available in this installation."
           >
             <Select
               value={credMode}
               onChange={(event) => setCredMode(event.target.value as 'BYOK' | 'MANAGED')}
             >
-              <option value="BYOK">BYOK — my own provider API key</option>
-              <option value="MANAGED">MANAGED — platform credits (not configured)</option>
+              <option value="BYOK">Your own key (you pay your provider directly)</option>
+              <option value="MANAGED">Studio credits (not available here)</option>
             </Select>
           </Field>
           <Field label="API key">
@@ -664,13 +671,13 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
               variant="primary"
               disabled={busy === 'credential' || !credProviderId}
             >
-              {busy === 'credential' ? 'Adding…' : 'Add credential'}
+              {busy === 'credential' ? 'Adding…' : 'Add API key'}
             </Button>
           </div>
         </form>
         <div className="space-y-2 p-4">
           {credentials.length === 0 ? (
-            <p className="text-xs text-muted">No credentials stored for this workspace yet.</p>
+            <p className="text-xs text-muted">No API keys stored for this studio yet.</p>
           ) : null}
           {credentials.map((credential) => {
             const provider = providers.find((item) => item.id === credential.providerId);
@@ -688,18 +695,18 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                         <span className="text-muted"> · {provider.providerName}</span>
                       ) : null}
                     </div>
-                    <div className="mt-0.5 font-mono text-[11px] text-muted">
-                      {credential.maskedSecret}
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      {keyMask(credential.maskedSecret)}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Badge tone={VALIDATION_TONE[credential.validationStatus]}>
                       {VALIDATION_LABELS[credential.validationStatus] ?? credential.validationStatus}
                     </Badge>
                     <Badge tone={credential.billingMode === 'BYOK' ? 'primary' : 'violet'}>
-                      {credential.billingMode === 'BYOK' ? 'Your own key' : 'Included credits'}
+                      {credential.billingMode === 'BYOK' ? 'Your own key' : 'Studio credits'}
                     </Badge>
-                    <Badge tone="neutral">key {credential.encryptionKeyVersion}</Badge>
+                    <Badge tone="neutral">Key version {credential.encryptionKeyVersion}</Badge>
                   </div>
                 </div>
                 <div className="mt-2.5">
@@ -767,24 +774,48 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
           subtitle="Pick which AI does each job. Only a model with the right capability and a tested key can be chosen."
         />
         <div className="grid gap-4 p-4 lg:grid-cols-2">
-          <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-              Discovered models ({models.length})
+          <div className="min-w-0">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div className="label-caps">
+                Discovered models ({filteredModels.length === models.length ? models.length : `${filteredModels.length} of ${models.length}`})
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-expanded={modelsOpen}
+                aria-controls="discovered-models"
+                onClick={() => setModelsOpen((open) => !open)}
+              >
+                {modelsOpen ? 'Hide models' : 'Show models'}
+              </Button>
             </div>
-            <div className="space-y-2">
-              {models.length === 0 ? (
-                <p className="text-xs text-muted">No models discovered yet — run Discover on a provider.</p>
-              ) : null}
-              {models.map((model) => (
+            {modelsOpen ? (
+              <>
+                <Input
+                  aria-label="Search models"
+                  placeholder="Search models…"
+                  value={modelQuery}
+                  onChange={(event) => {
+                    setModelQuery(event.target.value);
+                    setModelPage(0);
+                  }}
+                  className="mb-2 h-8 text-xs"
+                />
+                <div id="discovered-models" className="space-y-2">
+                  {filteredModels.length === 0 ? (
+                    <p className="text-xs text-muted">
+                      {models.length === 0
+                        ? 'No models discovered yet — run Discover on a provider.'
+                        : 'No model matches that search.'}
+                    </p>
+                  ) : null}
+                  {visibleModels.map((model) => (
                 <div
                   key={model.id}
                   className="flex items-start gap-3 rounded-lg border border-line bg-panel2 p-2.5"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-semibold">{model.displayName}</div>
-                    <div className="truncate font-mono text-[10px] text-muted">
-                      {model.externalModelId}
-                    </div>
+                    <div className="truncate text-xs font-semibold" title={model.externalModelId}>{model.displayName}</div>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {model.capabilities.map((capability) => (
                         <Badge key={capability} tone="neutral">
@@ -798,8 +829,8 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                         <Badge tone="warning">No price yet</Badge>
                       )}
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-1">
-                      <span className="text-[10px] uppercase tracking-wide text-muted">Tag</span>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="label-caps">Capabilities</span>
                       {CAPABILITY_OPTIONS.map((capability) => {
                         const active = (model.capabilities as string[]).includes(capability);
                         return (
@@ -810,13 +841,14 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                             aria-pressed={active}
                             onClick={() => toggleModelCapability(model, capability)}
                             disabled={busy === `cap-${model.id}`}
-                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium transition ${
+                            className={`inline-flex min-h-6 items-center rounded-md border px-2 py-1 text-[10px] font-medium transition focus:outline-none focus-ring disabled:cursor-not-allowed ${
                               active
                                 ? 'border-primary/60 bg-primary/15 text-primary'
                                 : 'border-line bg-panel text-muted hover:border-primary/40'
                             }`}
                           >
-                            {CAPABILITY_LABELS[capability]}                           </button>
+                            {CAPABILITY_LABELS[capability]}
+                          </button>
                         );
                       })}
                     </div>
@@ -828,36 +860,62 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                   />
                 </div>
               ))}
-            </div>
+                </div>
+                {filteredModels.length > MODELS_PER_PAGE ? (
+                  <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={safeModelPage === 0}
+                      onClick={() => setModelPage((page) => Math.max(0, page - 1))}
+                    >
+                      Previous
+                    </Button>
+                    <span>
+                      Page {safeModelPage + 1} of {modelPageCount}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={safeModelPage >= modelPageCount - 1}
+                      onClick={() => setModelPage((page) => Math.min(modelPageCount - 1, page + 1))}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="text-xs text-muted">
+                {models.length} models discovered. Open the list to search them and change their
+                capabilities.
+              </p>
+            )}
           </div>
-          <div className="overflow-x-auto">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-              Task routing
-            </div>
+          <div className="min-w-0 overflow-x-auto">
+            <div className="label-caps mb-2">Task routing</div>
             <table className="table-base">
               <thead>
                 <tr>
                   <th>Task</th>
                   <th>Primary model</th>
-                  <th>Fallback</th>
+                  <th>Backup model</th>
                   <th>Timeout / retries</th>
                 </tr>
               </thead>
               <tbody>
                 {mappings.map((mapping) => {
                   const candidates = candidatesFor(mapping.task);
+                  const taskName = TASK_LABELS[mapping.task as TaskType] ?? mapping.task;
                   return (
                     <tr key={mapping.task}>
                       <td>
-                        <div className="text-xs font-medium">
-                          {TASK_LABELS[mapping.task as TaskType]}
-                        </div>
-                        <div className="text-[10px] text-muted">{mapping.task}</div>
+                        <div className="text-xs font-medium">{taskName}</div>
                       </td>
                       <td>
                         <Select
                           className="h-8 text-xs"
-                          aria-label={`Primary model for ${mapping.task}`}
+                          aria-label={`Primary model for ${taskName}`}
                           value={mapping.modelId ?? ''}
                           onChange={(event) => changeMapping(mapping, event.target.value || null)}
                         >
@@ -872,13 +930,13 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                       <td>
                         <Select
                           className="h-8 text-xs"
-                          aria-label={`Fallback model for ${mapping.task}`}
+                          aria-label={`Backup model for ${taskName}`}
                           value={mapping.fallbackModelId ?? ''}
                           onChange={(event) =>
                             changeMapping(mapping, mapping.modelId ?? null, event.target.value || null)
                           }
                         >
-                          <option value="">No fallback (never silently switch)</option>
+                          <option value="">No backup model</option>
                           {candidates
                             .filter((model) => model.id !== mapping.modelId)
                             .map((model) => (
@@ -889,7 +947,7 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
                         </Select>
                       </td>
                       <td className="text-[11px] text-muted">
-                        {mapping.timeoutSeconds}s · {mapping.maxRetries} retries
+                        {mapping.timeoutSeconds}s timeout · {retryLabel(mapping.maxRetries)}
                       </td>
                     </tr>
                   );
@@ -904,42 +962,38 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
         <Panel>
           <PanelHeader
             title="Spending limits"
-            subtitle="Budgets are checked before every paid call; spend is built from what was set aside."
+            subtitle="Budgets are checked before every paid call."
           />
-          <div className="p-4">
+          <div className="pb-1">
             {budgets.length === 0 ? (
-              <p className="text-xs text-muted">No spending limits configured.</p>
+              <p className="px-4 py-4 text-xs text-muted">No spending limits configured.</p>
             ) : (
-              <table className="table-base">
-                <thead>
-                  <tr>
-                    <th>Scope</th>
-                    <th>Period</th>
-                    <th>Spent</th>
-                    <th>Limit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {budgets.map((budget) => (
-                    <tr key={budget.id}>
-                      <td className="text-xs">
-                        {budget.scope}
-                        {budget.targetId ? (
-                          <span className="font-mono text-[10px] text-muted">
-                            {' '}
-                            {budget.targetId.slice(0, 8)}…
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="text-xs text-muted">{budget.period}</td>
-                      <td className="text-xs">{usd(budget.spent)}</td>
-                      <td className="text-xs">
-                        {usd(budget.amount)} {budget.currency}
-                      </td>
+              <div className="overflow-x-auto px-1">
+                <table className="table-base">
+                  <thead>
+                    <tr>
+                      <th>Applies to</th>
+                      <th>Period</th>
+                      <th>Spent</th>
+                      <th>Limit</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {budgets.map((budget) => (
+                      <tr key={budget.id}>
+                        <td className="text-xs">{BUDGET_SCOPE_LABELS[budget.scope] ?? budget.scope}</td>
+                        <td className="text-xs text-muted">
+                          {BUDGET_PERIOD_LABELS[budget.period] ?? budget.period}
+                        </td>
+                        <td className="text-xs">{usd(budget.spent)}</td>
+                        <td className="text-xs">
+                          {usd(budget.amount)} {budget.currency}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </Panel>
@@ -955,39 +1009,40 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
               <>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <div>
-                    <div className="text-[10px] uppercase text-muted">Requests</div>
+                    <div className="label-caps">Requests</div>
                     <div className="font-semibold">{usage.requests}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-muted">Input tokens</div>
+                    <div className="label-caps">Input tokens</div>
                     <div className="font-semibold">{usage.inputTokens}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-muted">Output tokens</div>
+                    <div className="label-caps">Output tokens</div>
                     <div className="font-semibold">{usage.outputTokens}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase text-muted">Estimated</div>
+                    <div className="label-caps">Estimated cost</div>
                     <div className="font-semibold">{usd(usage.estimatedCostUsd)}</div>
                   </div>
                 </div>
                 <div className="text-[11px] text-muted">
-                  Range {usage.from} → {usage.to} · actual cost{' '}
-                  {usage.actualCostUsd == null ? 'unavailable' : usd(usage.actualCostUsd)}
+                  Period {usage.from} → {usage.to} · provider-reported cost{' '}
+                  {usage.actualCostUsd == null ? 'not available' : usd(usage.actualCostUsd)}
                 </div>
                 {usage.byProvider.length > 0 ? (
                   <div className="space-y-1">
-                    {usage.byProvider.map((row, index) => (
-                      <div key={index} className="flex justify-between text-[11px] text-muted">
-                        <span className="font-mono">
-                          {String(row.providerId ?? '').slice(0, 8)}…
-                        </span>
-                        <span>
-                          {String(row.requests ?? 0)} calls ·{' '}
-                          {usd(Number(row.estimatedCostUsd ?? 0))}
-                        </span>
-                      </div>
-                    ))}
+                    {usage.byProvider.map((row, index) => {
+                      const provider = providers.find((item) => item.id === row.providerId);
+                      return (
+                        <div key={index} className="flex justify-between text-[11px] text-muted">
+                          <span>{provider?.providerName ?? String(row.providerId ?? '').slice(0, 8)}</span>
+                          <span>
+                            {String(row.requests ?? 0)} calls ·{' '}
+                            {usd(Number(row.estimatedCostUsd ?? 0))}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : null}
               </>
@@ -1000,3 +1055,4 @@ export function HttpProvidersScreen({ workspaceId }: { workspaceId: string | nul
     </div>
   );
 }
+

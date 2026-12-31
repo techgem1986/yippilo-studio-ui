@@ -1,10 +1,5 @@
 import { X } from 'lucide-react';
-import type {
-  ComponentPropsWithRef,
-  InputHTMLAttributes,
-  ReactElement,
-  ReactNode,
-} from 'react';
+import type { ComponentPropsWithRef, ReactElement, ReactNode } from 'react';
 import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -19,7 +14,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   violet: 'bg-violet-strong text-white hover:bg-violet-strong/90',
   secondary: 'bg-panel2 text-fg border border-line hover:border-primary/50 hover:bg-line/40',
   outline: 'border border-line text-fg hover:bg-panel2',
-  ghost: 'text-muted hover:text-fg hover:bg-panel2',
+  ghost: 'text-muted hover:text-fg hover:bg-panel2 disabled:border-transparent disabled:bg-transparent',
   danger: 'bg-danger/15 text-danger border border-danger/35 hover:bg-danger/25',
   success: 'bg-success/15 text-success border border-success/35 hover:bg-success/25',
 };
@@ -30,7 +25,11 @@ const SIZES: Record<ButtonSize, string> = {
   icon: 'h-9 w-9 rounded-lg justify-center',
 };
 
-const BASE = 'inline-flex items-center font-medium transition disabled:cursor-not-allowed disabled:opacity-45 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40';
+// Focus: `.focus-ring` paints an outline on :focus-visible (A11Y-001) — the Tailwind ring
+// utilities never painted in this build. Disabled: explicit muted colours instead of opacity so
+// the label keeps ≥3:1 contrast in both themes (A11Y-004).
+const BASE =
+  'inline-flex items-center font-medium transition disabled:cursor-not-allowed disabled:bg-panel2 disabled:text-muted disabled:border-line disabled:shadow-none focus:outline-none focus-ring';
 
 /** Shared button styling for links that should look like buttons (avoids `<a><button>` nesting). */
 export function buttonClass(variant: ButtonVariant = 'secondary', size: ButtonSize = 'md', className?: string) {
@@ -55,7 +54,7 @@ export function Button({
 
 export function Panel({ className, children, ...rest }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('rounded-xl border border-line bg-panel', className)} {...rest}>
+    <div className={cn('min-w-0 rounded-xl border border-line bg-panel', className)} {...rest}>
       {children}
     </div>
   );
@@ -73,6 +72,37 @@ export function PanelHeader({ title, subtitle, action, className }: { title: Rea
   );
 }
 
+/* -------------------------------- banners ------------------------------ */
+
+/** A plain-language message plus the support details (backend code + request id) behind a disclosure. */
+export interface BannerError {
+  message: string;
+  details?: string | null;
+}
+
+/**
+ * Error banner (COPY-001): the visible sentence is written for a creator; the backend code and
+ * request id stay available to support behind a closed disclosure. Only the sentence is announced
+ * through `role="alert"` so a screen reader never reads out a request id.
+ */
+export function ErrorBanner({ error, className }: { error: string | BannerError; className?: string }) {
+  const message = typeof error === 'string' ? error : error.message;
+  const details = typeof error === 'string' ? null : error.details ?? null;
+  return (
+    <div className={cn('rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-xs text-danger', className)}>
+      <div role="alert">{message}</div>
+      {details ? (
+        <details className="mt-1">
+          <summary className="cursor-pointer text-[11px] underline-offset-2 hover:underline">
+            Details for support
+          </summary>
+          <span className="mt-1 block font-mono text-[11px]">{details}</span>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
 /* -------------------------------- badges ------------------------------- */
 
 export type Tone = 'neutral' | 'primary' | 'success' | 'warning' | 'danger' | 'violet';
@@ -83,43 +113,28 @@ const TONES: Record<Tone, string> = {
   success: 'bg-success/15 text-success border-success/30',
   warning: 'bg-warning/15 text-warning border-warning/30',
   danger: 'bg-danger/15 text-danger border-danger/30',
-  violet: 'bg-violet/15 text-violet border-violet/30',
+  violet: 'bg-violet/15 text-violet-text border-violet/30',
 };
 
-export function Badge({ tone = 'neutral', className, children }: { tone?: Tone; className?: string; children: ReactNode }) {
+export function Badge({
+  tone = 'neutral',
+  className,
+  title,
+  children,
+}: {
+  tone?: Tone;
+  className?: string;
+  title?: string;
+  children: ReactNode;
+}) {
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide', TONES[tone], className)}>
+    <span
+      title={title}
+      className={cn('inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-semibold', TONES[tone], className)}
+    >
       {children}
     </span>
   );
-}
-
-export function Chip({ active, onClick, children, className }: { active?: boolean; onClick?: () => void; children: ReactNode; className?: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition',
-        active ? 'border-primary/60 bg-primary/15 text-primary' : 'border-line bg-panel2 text-muted hover:text-fg',
-        className,
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-export function StatusDot({ tone = 'neutral', pulse = false }: { tone?: Tone; pulse?: boolean }) {
-  const map: Record<Tone, string> = {
-    neutral: 'bg-muted',
-    primary: 'bg-primary',
-    success: 'bg-success',
-    warning: 'bg-warning',
-    danger: 'bg-danger',
-    violet: 'bg-violet',
-  };
-  return <span className={cn('inline-block h-2 w-2 rounded-full', map[tone], pulse && 'animate-pulse')} />;
 }
 
 /* ------------------------------- progress ------------------------------ */
@@ -144,10 +159,6 @@ export function Progress({ value, tone = 'primary', className }: { value: number
 
 export function Input({ className, ...props }: ComponentPropsWithRef<'input'>) {
   return <input className={cn('input-base', className)} {...props} />;
-}
-
-export function Textarea({ className, ...props }: ComponentPropsWithRef<'textarea'>) {
-  return <textarea className={cn('input-base resize-y leading-relaxed', className)} {...props} />;
 }
 
 export function Select({ className, children, ...props }: ComponentPropsWithRef<'select'>) {
@@ -211,7 +222,7 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative h-6 w-10 shrink-0 rounded-full border transition',
+        'relative h-6 w-10 shrink-0 rounded-full border transition focus:outline-none focus-ring',
         checked ? 'border-primary/60 bg-primary/80' : 'border-line bg-panel2',
       )}
     >
@@ -220,39 +231,9 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
   );
 }
 
-export function Slider({
-  value,
-  min = 0,
-  max = 100,
-  step = 1,
-  onChange,
-  className,
-  ...aria
-}: {
-  value: number;
-  min?: number;
-  max?: number;
-  step?: number;
-  onChange: (v: number) => void;
-  className?: string;
-} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'min' | 'max' | 'step' | 'onChange' | 'type' | 'className'>) {
-  return (
-    <input
-      type="range"
-      className={cn('rf-range w-full', className)}
-      value={value}
-      min={min}
-      max={max}
-      step={step}
-      onChange={(e) => onChange(Number(e.target.value))}
-      {...aria}
-    />
-  );
-}
-
 /* ------------------------------- overlays ------------------------------ */
 
-function useEscape(onClose: () => void, open: boolean) {
+export function useEscape(onClose: () => void, open: boolean) {
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
@@ -346,7 +327,7 @@ export function Modal({
             <h2 className="text-base font-semibold">{title}</h2>
             {subtitle ? <p className="mt-0.5 text-xs text-muted">{subtitle}</p> : null}
           </div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-muted transition hover:bg-panel2 hover:text-fg" aria-label="Close">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-muted transition hover:bg-panel2 hover:text-fg focus:outline-none focus-ring" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -394,7 +375,7 @@ export function Drawer({
             <div className="truncate text-sm font-semibold">{title}</div>
             {subtitle ? <div className="mt-0.5 text-xs text-muted">{subtitle}</div> : null}
           </div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-muted transition hover:bg-panel2 hover:text-fg" aria-label="Close">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-muted transition hover:bg-panel2 hover:text-fg focus:outline-none focus-ring" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -414,23 +395,12 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
         <button
           key={it.value}
           onClick={() => onChange(it.value)}
-          className={cn('rounded-md px-2.5 py-1.5 text-xs font-medium transition', value === it.value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg')}
+          className={cn('rounded-md px-2.5 py-1.5 text-xs font-medium transition focus:outline-none focus-ring', value === it.value ? 'bg-panel text-fg shadow-sm' : 'text-muted hover:text-fg')}
         >
           {it.label}
           {typeof it.count === 'number' ? <span className="ml-1.5 text-[10px] opacity-70">{it.count}</span> : null}
         </button>
       ))}
-    </div>
-  );
-}
-
-export function EmptyState({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: string; action?: ReactNode }) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
-      {icon ? <div className="mb-1 text-muted">{icon}</div> : null}
-      <div className="text-sm font-semibold">{title}</div>
-      {body ? <p className="max-w-sm text-xs text-muted">{body}</p> : null}
-      {action}
     </div>
   );
 }
@@ -459,10 +429,10 @@ export function StatTile({
     success: 'bg-success/15 text-success',
     warning: 'bg-warning/15 text-warning',
     danger: 'bg-danger/15 text-danger',
-    violet: 'bg-violet/15 text-violet',
+    violet: 'bg-violet/15 text-violet-text',
   };
   return (
-    <Panel className="px-4 py-3.5">
+    <Panel className="px-4 py-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5">
           {icon ? <span className={cn('grid h-8 w-8 place-items-center rounded-lg', iconTone[tone])}>{icon}</span> : null}
@@ -480,18 +450,6 @@ export function StatTile({
       </div>
       {hint ? <div className="mt-2 text-[11px] text-muted">{hint}</div> : null}
     </Panel>
-  );
-}
-
-export function SectionTitle({ children, hint, action }: { children: ReactNode; hint?: string; action?: ReactNode }) {
-  return (
-    <div className="mb-3 flex items-end justify-between gap-3">
-      <div>
-        <h2 className="text-sm font-semibold">{children}</h2>
-        {hint ? <p className="mt-0.5 text-xs text-muted">{hint}</p> : null}
-      </div>
-      {action}
-    </div>
   );
 }
 

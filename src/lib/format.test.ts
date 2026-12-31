@@ -31,6 +31,12 @@ describe('numbers and currency', () => {
     expect(usd(0.032, 3)).toBe('$0.032');
   });
 
+  it('switches to four decimals only for non-zero sub-cent amounts (CONSIST-005)', () => {
+    expect(usd(0)).toBe('$0.00');
+    expect(usd(0.15)).toBe('$0.15');
+    expect(usd(0.004)).toBe('$0.0040');
+  });
+
   it('abbreviates large counts', () => {
     expect(compact(128400)).toBe('128.4K');
     expect(compact(9130)).toBe('9.1K');

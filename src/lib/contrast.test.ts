@@ -66,4 +66,28 @@ describe('design tokens (A11Y-009, A11Y-010)', () => {
       expect(contrast(WHITE, set['violet-strong']), `${theme} white on violet`).toBeGreaterThanOrEqual(4.5);
     }
   });
+
+  it('keeps violet badge text at 4.5:1 on panel, panel-2 and its own 15% tint in both themes (A11Y-005)', () => {
+    for (const [theme, set] of [
+      ['light', light],
+      ['dark', dark],
+    ] as const) {
+      const colour = set['violet-text'];
+      expect(colour, `missing ${theme} --violet-text`).toBeDefined();
+      expect(contrast(colour, set.panel), `${theme} violet-text on panel`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colour, set['panel-2']), `${theme} violet-text on panel-2`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colour, mix(colour, set.panel, 0.15)), `${theme} violet-text on its tint`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colour, mix(colour, set['panel-2'], 0.15)), `${theme} violet-text on panel-2 tint`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('keeps disabled button labels at 3:1 in both themes (A11Y-004)', () => {
+    for (const [theme, set] of [
+      ['light', light],
+      ['dark', dark],
+    ] as const) {
+      expect(contrast(set.muted, set['panel-2']), `${theme} disabled solid label`).toBeGreaterThanOrEqual(3);
+      expect(contrast(set.muted, set.panel), `${theme} disabled ghost label`).toBeGreaterThanOrEqual(3);
+    }
+  });
 });

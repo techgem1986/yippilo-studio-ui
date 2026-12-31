@@ -1,18 +1,6 @@
-import type {
-  ApprovalMode,
-  ApprovalStatus,
-  Capability,
-  HealthStatus,
-  JobStatus,
-  Notification,
-  Platform,
-  ProductionStatus,
-  PublishingStatus,
-  Script,
-  Topic,
-  ValidationStatus,
-} from './types';
+import type { Capability } from './types';
 
+/** Provider capability enum → creator wording. */
 export const CAPABILITY_LABELS: Record<Capability, string> = {
   TEXT: 'Text',
   IMAGE: 'Images',
@@ -22,170 +10,84 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
   MUSIC: 'Music',
 };
 
-export const HEALTH_LABELS: Record<HealthStatus, string> = {
+export const HEALTH_LABELS: Record<string, string> = {
   HEALTHY: 'Healthy',
   DEGRADED: 'Slow',
   DOWN: 'Not responding',
   UNKNOWN: 'Not checked yet',
 };
 
-export const VALIDATION_LABELS: Record<ValidationStatus, string> = {
+export const VALIDATION_LABELS: Record<string, string> = {
   VALID: 'Key works',
   INVALID: 'Key rejected',
   UNVALIDATED: 'Not checked yet',
 };
 
-export const PRODUCTION_STATUS_LABELS: Record<ProductionStatus, string> = {
-  DRAFT: 'Draft',
-  GENERATING: 'Generating',
-  RENDER_QUEUED: 'Queued to render',
-  RENDERING: 'Rendering',
-  READY: 'Ready',
-  FAILED: 'Failed',
-};
-
-export const PUBLISHING_STATUS_LABELS: Record<PublishingStatus, string> = {
-  DRAFT: 'Draft',
-  SCHEDULED: 'Scheduled',
-  APPROVAL_REQUIRED: 'Waiting for approval',
-  PUBLISHING: 'Publishing',
-  PUBLISHED: 'Published',
-  FAILED: 'Failed',
-  CANCELLED: 'Cancelled',
-};
-
-export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
-  PENDING: 'Waiting for approval',
-  APPROVED: 'Approved',
-  REJECTED: 'Rejected',
-  NOT_REQUIRED: 'No approval needed',
-};
-
-export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
-  QUEUED: 'Waiting',
-  RUNNING: 'Running',
-  SUCCEEDED: 'Done',
-  FAILED: 'Failed',
-};
-
-export const TOPIC_STATUS_LABELS: Record<Topic['status'], string> = {
-  IDEA: 'Idea',
-  SELECTED: 'Selected',
-  USED: 'Used',
-};
-
-export const SCRIPT_STATUS_LABELS: Record<Script['status'], string> = {
-  DRAFT: 'Draft',
-  APPROVED: 'Approved',
-  REJECTED: 'Rejected',
-};
-
-export const AUTHORIZATION_STATUS_LABELS: Record<string, string> = {
-  CONNECTED: 'Connected',
-  EXPIRED: 'Expired — reconnect',
-  PENDING: 'Waiting for consent',
-};
-
-export const NOTIFICATION_LEVEL_LABELS: Record<Notification['level'], string> = {
-  INFO: 'Info',
-  SUCCESS: 'Success',
-  WARNING: 'Warning',
-  ERROR: 'Error',
-};
-
-export const APPROVAL_MODE_LABELS: Record<ApprovalMode, string> = {
-  FULLY_CONTROLLED: 'Fully controlled',
-  AI_WITH_REVIEW: 'AI with review',
-  REVIEW_BEFORE_PUBLISH: 'Review before publishing',
-  FULLY_AUTOMATED: 'Fully automated',
-};
-
-/** Publishing job status → badge tone (§8.6). */
-export const PUBLISHING_TONE: Record<PublishingStatus, 'success' | 'danger' | 'warning' | 'primary' | 'violet' | 'neutral'> = {
-  DRAFT: 'neutral',
-  SCHEDULED: 'primary',
-  APPROVAL_REQUIRED: 'warning',
-  PUBLISHING: 'violet',
-  PUBLISHED: 'success',
-  FAILED: 'danger',
-  CANCELLED: 'neutral',
-};
-
-export const HEALTH_TONE: Record<HealthStatus, 'success' | 'warning' | 'danger' | 'neutral'> = {
-  HEALTHY: 'success',
-  DEGRADED: 'warning',
-  DOWN: 'danger',
-  UNKNOWN: 'neutral',
-};
-
-export const VALIDATION_TONE: Record<ValidationStatus, 'success' | 'danger' | 'neutral'> = {
+export const VALIDATION_TONE: Record<string, 'success' | 'danger' | 'neutral'> = {
   VALID: 'success',
   INVALID: 'danger',
   UNVALIDATED: 'neutral',
 };
 
-export const PRODUCTION_TONE: Record<ProductionStatus, 'success' | 'danger' | 'warning' | 'primary' | 'violet' | 'neutral'> = {
-  DRAFT: 'neutral',
-  GENERATING: 'primary',
-  RENDER_QUEUED: 'primary',
-  RENDERING: 'primary',
-  READY: 'success',
-  FAILED: 'danger',
+/**
+ * Task / capability enum → creator words (COPY-005). Every screen that shows a task name from the
+ * API reads it through this map so no `UPPER_SNAKE` identifier ever reaches the screen.
+ */
+const TASK_TYPE_LABELS: Record<string, string> = {
+  TOPIC_IDEATION: 'Write topic ideas',
+  SCRIPT_GENERATION: 'Write the script',
+  IMAGE_GENERATION: 'Generate images',
+  VIDEO_GENERATION: 'Make video clips',
+  VOICE_GENERATION: 'Narrate the script',
+  SPEECH_TO_TEXT: 'Turn speech into text',
+  MUSIC_GENERATION: 'Make background music',
 };
 
-export const LEDGER_LABELS: Record<string, string> = {
-  BYOK: 'Your own AI key (estimated)',
-  MANAGED: 'Included credits',
+/** Looks a task identifier up regardless of case; unknown values are returned unchanged. */
+export const taskTypeLabel = (key: string) => TASK_TYPE_LABELS[key.toUpperCase()] ?? key;
+
+/**
+ * Failure codes the backend stores on renders and publishing jobs, in creator words (COPY-005).
+ * A raw `UPPER_SNAKE` code must never reach the screen.
+ */
+const FAILURE_LABELS: Record<string, string> = {
+  FFMPEG_FAILED: 'The video could not be rendered. Retry the render; if it fails again, use fewer effects or a simpler caption style.',
+  RENDER_OUT_OF_MEMORY: 'The renderer ran out of memory. Try the 720p size or fewer caption lines, then retry.',
+  RENDER_USER_ERROR: 'A render input could not be prepared. Check the scene media and the brand logo, then retry.',
+  RENDER_UNEXPECTED: 'The render stopped unexpectedly. Retry the render.',
+  RENDER_NOT_READY: 'The video has not finished rendering yet.',
+  RENDER_QUEUE_UNAVAILABLE: 'The render queue is unavailable right now. Try again in a moment.',
+  JOB_ABANDONED: 'The job stopped before it finished. Retry it.',
+  MEDIA_NOT_PUBLICLY_REACHABLE: 'The platform could not fetch the video. Check the media delivery setting, then retry.',
+  MEDIA_NOT_FETCHABLE: 'The finished video could not be read from storage. Retry the publish.',
+  MEDIA_URL_EXPIRED: 'The private video link expired before the upload started. Retry the publish.',
+  PUBLISHER_AUTH_FAILED: 'The social account needs to be reconnected before publishing.',
+  PUBLISHER_RATE_LIMITED: 'The platform rate-limited the upload. Try again later.',
+  PUBLISHER_INVALID_REQUEST: 'The platform rejected this upload. Check the caption and the video duration.',
+  PUBLISHER_UNAVAILABLE: 'The platform is unavailable right now. Retry in a moment.',
+  INSTAGRAM_CONTAINER_TIMEOUT: 'Instagram did not finish processing the video in time. Retry the publish.',
+  YOUTUBE_VIDEO_ID_MISSING: 'YouTube accepted the upload but did not confirm the video. Retry the publish.',
+  FACEBOOK_POST_ID_MISSING: 'Facebook accepted the upload but did not confirm the post. Retry the publish.',
+  VIDEO_NOT_RENDERED: 'The video has no finished render yet.',
 };
 
-export const LEDGER_LABEL: Record<string, string> = {
-  BYOK: 'Your own key',
-  MANAGED: 'Included credits',
-};
+const GENERIC_FAILURE = 'That step did not finish. Retry it; if it happens again, the job details carry the support code.';
 
-export const TRANSACTION_TYPE_LABELS: Record<string, string> = {
-  RESERVE: 'Reserved',
-  DEBIT: 'Charged',
-  RELEASE: 'Released',
-  REFUND: 'Refunded',
-  TOPUP: 'Top-up',
-};
-
-export const TRANSACTION_TONE: Record<string, 'success' | 'danger' | 'warning' | 'primary' | 'violet' | 'neutral'> = {
-  RESERVE: 'warning',
-  DEBIT: 'danger',
-  RELEASE: 'neutral',
-  REFUND: 'success',
-  TOPUP: 'primary',
-};
-
-/** Platform accent dot used in lists, calendar dots and the dashboard mini calendar. */
-/** Platform display names live with the domain types and are re-exported here for convenience. */
-export { PLATFORM_LABELS } from './types';
-
-export const PLATFORM_DOT: Record<Platform, string> = {
-  YOUTUBE: 'bg-[#ff4d4d]',
-  FACEBOOK: 'bg-[#3b82f6]',
-  INSTAGRAM: 'bg-[#e1306c]',
-};
-
-/** Indexed by `series.schedule.daysOfWeek` (0 = Sunday). */
-export const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
-
-/** Audit-trail event kinds → creator words (never the raw enum). */
-export const ACTIVITY_KIND_LABELS: Record<string, string> = {
-  SECURITY: 'Account',
-  PROVIDER: 'AI providers',
-  SERIES: 'Series',
-  CONTENT: 'Content',
-  SCRIPT: 'Scripts',
-  MEDIA: 'Media',
-  VIDEO: 'Videos',
-  RENDER: 'Rendering',
-  SOCIAL: 'Social accounts',
-  PUBLISH: 'Publishing',
-  AUTOMATION: 'Automation',
-};
-
-export const activityKindLabel = (kind: string) => ACTIVITY_KIND_LABELS[kind] ?? 'Activity';
+/**
+ * Turns a stored failure string (`"CODE: detail"` or a plain sentence) into a sentence a creator
+ * can act on. Known codes get their own wording; an unknown code falls back to its detail when that
+ * detail already reads like a sentence, otherwise to a generic message.
+ */
+export function failureReasonLabel(reason: string | null | undefined): string | null {
+  if (reason == null) return null;
+  const trimmed = reason.trim();
+  if (!trimmed) return null;
+  const match = /^([A-Z][A-Z0-9_]{2,})(?::\s*([\s\S]*))?$/.exec(trimmed);
+  if (!match) return trimmed;
+  const known = FAILURE_LABELS[match[1]];
+  if (known) return known;
+  const detail = (match[2] ?? '').trim();
+  const readsLikeSentences = /^[A-Z][a-z]/.test(detail) && !/[{}[\]]|0x[0-9a-f]/i.test(detail);
+  return readsLikeSentences && detail.length <= 160 ? detail : GENERIC_FAILURE;
+}
 

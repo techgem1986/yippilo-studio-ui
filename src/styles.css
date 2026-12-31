@@ -16,6 +16,8 @@
     --primary-strong: 217 91% 48%;
     --violet: 258 90% 66%;
     --violet-strong: 258 90% 62%;
+    /* Text-safe violet for badges on dark surfaces: --violet clears only 4.4:1 there (A11Y-005). */
+    --violet-text: 258 90% 76%;
     --success: 152 66% 45%;
     --warning: 38 92% 52%;
     --danger: 0 80% 62%;
@@ -34,6 +36,7 @@
     --primary-strong: 217 85% 42%;
     --violet: 258 85% 58%;
     --violet-strong: 258 85% 58%;
+    --violet-text: 258 85% 58%;
     --success: 152 70% 24%;
     --warning: 28 90% 32%;
     --danger: 0 74% 44%;
@@ -77,8 +80,9 @@
     @apply rounded-lg border border-line bg-panel2;
   }
 
+  /* Small label above fields and sections — sentence case, one size everywhere. */
   .label-caps {
-    @apply text-[10px] font-semibold uppercase tracking-[0.14em] text-muted;
+    @apply text-[11px] font-semibold text-muted;
   }
 
   .table-base {
@@ -86,7 +90,7 @@
   }
 
   .table-base th {
-    @apply text-[10px] font-semibold uppercase tracking-[0.14em] text-muted whitespace-nowrap border-b border-line px-3 py-2 text-left;
+    @apply whitespace-nowrap border-b border-line px-3 py-2 text-left text-xs font-semibold text-muted;
   }
 
   .table-base td {
@@ -139,6 +143,17 @@ input[type='range'].rf-range::-moz-range-thumb {
     radial-gradient(circle at 25% 15%, hsl(var(--violet) / 0.16), transparent 42%),
     radial-gradient(circle at 78% 82%, hsl(var(--primary) / 0.14), transparent 45%),
     linear-gradient(180deg, hsl(var(--panel)) 0%, hsl(var(--bg)) 100%);
+}
+
+/*
+ * Keyboard focus indicator for buttons, links and custom controls (A11Y-001).
+ * Intentionally unlayered so it wins over Tailwind's layered `focus:outline-none` utility.
+ * The ring colour is --primary (dark 5.4:1 / light 6.4:1 against the page surface).
+ */
+.focus-ring:focus-visible,
+.focus-ring-within:has(:focus-visible) {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 2px;
 }
 
 /* "Reduce motion" is an accessibility preference, not a suggestion (A11Y-014). */

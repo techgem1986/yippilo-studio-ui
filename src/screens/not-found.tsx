@@ -1,35 +1,25 @@
+import { Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { buttonClass, Panel } from '@/components/ui';
+import { buttonClass } from '@/components/ui';
+import { useDocumentTitle } from '@/lib/document-title';
 
-/** Explicit not-found screen instead of a silent redirect to the dashboard (FLOW-003). */
 export function NotFoundScreen() {
+  useDocumentTitle('Page not found');
   return (
-    <Panel className="mx-auto max-w-lg px-6 py-12 text-center">
-      <h1 className="text-xl font-semibold tracking-tight">Page not found</h1>
-      <p className="mt-2 text-xs leading-relaxed text-muted">
-        We couldn&rsquo;t find that page. Check the address, or head back to your dashboard.
-      </p>
-      <Link to="/" className={buttonClass('primary', 'sm', 'mt-5 justify-center')}>
-        Go to dashboard
-      </Link>
-    </Panel>
-  );
-}
-
-/**
- * Mock mode has no media library backend; explain the difference instead of silently redirecting
- * to the dashboard (FLOW-003, CONSIST-004).
- */
-export function MockMediaUnavailable() {
-  return (
-    <Panel className="mx-auto max-w-lg px-6 py-12 text-center">
-      <h1 className="text-xl font-semibold tracking-tight">Media library</h1>
-      <p className="mt-2 text-xs leading-relaxed text-muted">
-        The media library needs the local backend. Everything else works in demo mode.
-      </p>
-      <Link to="/" className={buttonClass('primary', 'sm', 'mt-5 justify-center')}>
-        Go to dashboard
-      </Link>
-    </Panel>
+    <div className="grid min-h-[50vh] place-items-center">
+      <div className="max-w-sm text-center">
+        <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-panel2 text-muted">
+          <Compass className="h-5 w-5" />
+        </span>
+        <h1 className="mt-4 text-xl font-semibold tracking-tight">This page does not exist</h1>
+        <p className="mt-1.5 text-xs leading-relaxed text-muted">
+          The page you were looking for may have moved. Start from the home page or create a new video.
+        </p>
+        <div className="mt-4 flex justify-center gap-2">
+          <Link to="/" className={buttonClass('primary', 'sm')}>Go home</Link>
+          <Link to="/journey" className={buttonClass('secondary', 'sm')}>Create Video</Link>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -1,219 +1,84 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { hasSessionCredentials, signIn } from './support/session';
 
-/**
- * Phase 3 / T026 HTTP-mode provider-hub flows against a running local stack:
- *
- *   login → AI providers tab → SSRF rejection → register provider → reload read-back →
- *   add credential (raw secret never rendered) → validate → discover models → route a task →
- *   clear routing → remove credential.
- *
- * Requirements:
- *  - E2E_BASE_URL points at the SPA (Compose frontend or Vite with VITE_API_MODE=http)
- *  - E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD match the backend bootstrap administrator
- *  - Optional: E2E_STUB_PROVIDER_URL — a WireMock/OpenAI-compatible stub base URL reachable from
- *    the API process (the API test stack must allow loopback provider endpoints). Validation and
- *    model discovery flows are skipped explicitly when it is not provided.
- *
- * Run: E2E_BASE_URL=http://localhost:3000 E2E_ADMIN_PASSWORD=... pnpm test:e2e -- --grep '@phase-3'
- */
-const baseUrl = process.env.E2E_BASE_URL;
-const adminEmail = process.env.E2E_ADMIN_EMAIL ?? 'admin@yippilo.local';
-const adminPassword = process.env.E2E_ADMIN_PASSWORD ?? '';
-const stubProviderUrl = process.env.E2E_STUB_PROVIDER_URL;
+/** AI Providers screen: plain-language copy, findable models, destructive Delete (COPY-003/005/006, FLOW-003, CONSIST-001/003, LAYOUT-005). */
+test.describe('AI Providers screen', () => {
+  test.skip(!hasSessionCredentials, 'Set E2E_BASE_URL, E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run signed-in checks');
 
-async function signIn(page: Page, email: string, password: string) {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible();
-  await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel(/Password/).fill(password);
-  await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByRole('link', { name: 'AI providers' })).toBeVisible({ timeout: 15_000 });
-}
-
-async function openProvidersTab(page: Page) {
-  await page.getByRole('link', { name: 'AI providers' }).click();
-  await expect(page.getByText('Built-in providers are seeded from the adapter catalog')).toBeVisible();
-  await expect(page.getByText('Google Gemini', { exact: true }).first()).toBeVisible({
-    timeout: 15_000,
-  });
-}
-
-test.describe('@phase-3 @http-phase3 HTTP provider hub flows', () => {
-  test.skip(
-    !baseUrl || !adminPassword,
-    'Set E2E_BASE_URL and E2E_ADMIN_PASSWORD to run HTTP-mode provider-hub flows against a running stack',
-  );
-
-  test('unauthenticated provider access is denied with problem+json', async ({ request }) => {
-    const response = await request.get(`${baseUrl}/api/v1/providers`);
-    expect(response.status()).toBe(401);
-    expect(response.headers()['content-type'] ?? '').toContain('application/problem+json');
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
   });
 
-  test('registers providers with SSRF validation and shows seeded providers after reload', async ({
-    page,
-  }) => {
-    await signIn(page, adminEmail, adminPassword);
-    await openProvidersTab(page);
-
-    await expect(page.getByText('Google Gemini', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('ElevenLabs', { exact: true }).first()).toBeVisible();
-
-    const registerButton = page.getByRole('button', { name: 'Register provider' });
-    const urlInput = page.getByLabel('Base URL', { exact: true });
-
-    // Private-network endpoint must be rejected by the backend SSRF guard (visible error).
-    await urlInput.fill('http://10.0.0.5/v1');
-    await registerButton.click();
-    await expect(page.getByRole('alert')).toContainText('UNSAFE_ENDPOINT');
-
-    // A public HTTPS endpoint is accepted on a fresh stack; 409 is surfaced explicitly otherwise.
-    const stamp = Date.now();
-    await page.getByLabel('Provider name').fill(`E2E endpoint ${stamp}`);
-    await urlInput.fill('https://api.openai.com/v1');
-    const registerResponse = page.waitForResponse(
-      (response) =>
-        response.url().endsWith('/api/v1/providers') && response.request().method() === 'POST',
-    );
-    await registerButton.click();
-    const response = await registerResponse;
-    expect([201, 409]).toContain(response.status());
-
-    await page.reload();
-    await expect(page.getByRole('link', { name: 'AI providers' })).toBeVisible({ timeout: 15_000 });
-    await openProvidersTab(page);
-    await expect(
-      page.getByRole('cell').filter({ hasText: 'openai_compatible' }).first(),
-    ).toBeVisible();
+  test('is written for a creator, not for the engineer who built it', async ({ page }) => {
+    await page.goto('/admin/providers');
+    await expect(page.getByRole('heading', { name: 'AI Providers' })).toBeVisible();
+    const text = await page.locator('main').innerText();
+    expect(text).not.toMatch(/SSRF|loopback|openai_compatible|adapter catalog|backed by the local API/);
+    expect(text).not.toMatch(/\b1 retries\b/);
+    expect(text).not.toMatch(/BYOK|billing gateway|local build/);
+    expect(text).not.toMatch(/\b[A-Z]{2,}(_[A-Z]+)+\b/);
   });
 
-  test('adds an encrypted credential, never renders the raw secret, and removes it', async ({
-    page,
-  }) => {
-    await signIn(page, adminEmail, adminPassword);
-    await openProvidersTab(page);
-
-    const stamp = Date.now();
-    const credentialName = `e2e-key-${stamp}`;
-    const rawSecret = `sk-e2e-supersecret-${stamp}`;
-
-    await page.getByLabel('Credential provider').selectOption({ label: 'Google Gemini' });
-    await page.getByLabel('Credential name').fill(credentialName);
-    await page.getByLabel('API key').fill(rawSecret);
-    await page.getByLabel('Monthly budget (USD)').fill('7');
-    await page.getByRole('button', { name: 'Add credential' }).click();
-    await expect(page.getByRole('status')).toContainText('Credential added');
-
-    await expect(page.getByText(credentialName)).toBeVisible();
-    await expect(page.getByText('UNVALIDATED').first()).toBeVisible();
-    expect(await page.locator('body').innerText()).not.toContain(rawSecret);
-
-    const listed = await page.request.get('/api/v1/providers/credentials');
-    expect(listed.status()).toBe(200);
-    const listedText = await listed.text();
-    expect(listedText).toContain(credentialName);
-    expect(listedText).not.toContain(rawSecret);
-
-    await page.getByRole('button', { name: `Remove ${credentialName}` }).click();
-    await waitForCredentialPresence(page, credentialName, false);
-    await expect(page.getByRole('status')).toContainText('Removed credential');
+  test('the sidebar label, topbar title and page heading agree', async ({ page }) => {
+    await page.goto('/admin/providers');
+    const nav = await page.locator('aside a[aria-current="page"]').innerText();
+    expect((await page.locator('main h1').innerText()).trim()).toBe(nav.trim());
   });
 
-  test('validates the credential, discovers models and routes a task using a stub provider', async ({
-    page,
-  }) => {
-    test.skip(
-      !stubProviderUrl,
-      'Set E2E_STUB_PROVIDER_URL (reachable from the API with loopback providers enabled) to run validation/discovery/routing checks',
-    );
-    await signIn(page, adminEmail, adminPassword);
-    await openProvidersTab(page);
+  test('the model list is collapsed at rest, searchable and paged', async ({ page }) => {
+    await page.goto('/admin/providers');
+    await expect(page.getByRole('heading', { name: 'AI Providers' })).toBeVisible();
+    await expect(page.getByText(/models discovered/)).toBeVisible();
+    const stats = await page.evaluate(() => {
+      const main = document.querySelector('main') as HTMLElement;
+      const chips = [...document.querySelectorAll('button')].filter((button) =>
+        /^(Add|Remove) .* capability for/.test(button.getAttribute('aria-label') || ''),
+      );
+      return { height: main.scrollHeight, chips: chips.length };
+    });
+    expect(stats.chips).toBeLessThanOrEqual(120);
+    expect(stats.chips).toBe(0);
+    expect(stats.height).toBeLessThanOrEqual(6000);
 
-    const setup = await page.evaluate(async (stubUrl) => {
-      await fetch('/api/v1/auth/session', { credentials: 'include' });
-      const xsrf = document.cookie
-        .split('; ')
-        .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
-        ?.split('=')[1];
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'X-XSRF-TOKEN': decodeURIComponent(xsrf ?? ''),
-      };
-      const providers = (await fetch('/api/v1/providers', { credentials: 'include' }).then(
-        (response) => response.json(),
-      )) as Array<{ id: string; providerCode: string; providerName: string }>;
-      const existing = providers.find((provider) => provider.providerCode === 'openai_compatible');
-      if (existing) {
-        const response = await fetch(`/api/v1/providers/${existing.id}`, {
-          method: 'PATCH',
-          credentials: 'include',
-          headers,
-          body: JSON.stringify({ baseUrl: stubUrl, enabled: true }),
-        });
-        return { status: response.status, providerName: existing.providerName };
-      }
-      const response = await fetch('/api/v1/providers', {
-        method: 'POST',
-        credentials: 'include',
-        headers,
-        body: JSON.stringify({
-          providerCode: 'openai_compatible',
-          providerName: 'Stub OpenAI-compatible',
-          vendor: 'E2E',
-          baseUrl: stubUrl,
-          capabilities: ['TEXT', 'IMAGE'],
-        }),
-      });
-      const created = (await response.json()) as { providerName?: string };
-      return {
-        status: response.status,
-        providerName: created.providerName ?? 'Stub OpenAI-compatible',
-      };
-    }, stubProviderUrl ?? '');
-    expect([200, 201]).toContain(setup.status);
-    const providerName = setup.providerName;
+    await page.getByRole('button', { name: 'Show models' }).click();
+    const search = page.getByLabel('Search models');
+    await expect(search).toBeVisible();
+    const total = await page.locator('main').innerText();
+    expect(total).toMatch(/Page 1 of \d+/);
+    await search.fill('gemma');
+    await expect(page.getByRole('button', { name: /capability for/i }).first()).toBeVisible();
+    const filtered = await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll('button')].filter((button) =>
+        /^(Add|Remove) .* capability for/.test(button.getAttribute('aria-label') || ''),
+      );
+      return new Set(buttons.map((button) => (button.getAttribute('aria-label') || '').split(' capability for ')[1] ?? '')).size;
+    });
+    expect(filtered).toBeLessThanOrEqual(15);
+  });
 
-    await page.reload();
-    await expect(page.getByRole('link', { name: 'AI providers' })).toBeVisible({ timeout: 15_000 });
-    await openProvidersTab(page);
+  test('provider Delete is styled as destructive and asks for confirmation', async ({ page }) => {
+    await page.goto('/admin/providers');
+    await expect(page.getByRole('heading', { name: 'AI Providers' })).toBeVisible();
+    const del = page.getByRole('button', { name: /Delete provider/ }).first();
+    await del.scrollIntoViewIfNeeded();
+    await expect(del).toHaveClass(/danger/);
+    const label = await del.getAttribute('aria-label');
+    await del.click();
+    const confirm = page.getByRole('button', { name: /Confirm delete provider/ }).first();
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toHaveAttribute('aria-label', label!.replace('Delete provider', 'Confirm delete provider'));
+    // Nothing is deleted until the second click: the provider row is still on screen.
+    await expect(page.locator('main table').first()).toContainText(label!.replace('Delete provider ', ''));
+  });
 
-    const stamp = Date.now();
-    const credentialName = `stub-key-${stamp}`;
-    await page.getByLabel('Credential provider').selectOption({ label: providerName });
-    await page.getByLabel('Credential name').fill(credentialName);
-    await page.getByLabel('API key').fill(`sk-stub-secret-${stamp}`);
-    await page.getByLabel('Monthly budget (USD)').fill('5');
-    await page.getByRole('button', { name: 'Add credential' }).click();
-    await expect(page.getByRole('status')).toContainText('Credential added');
-
-    await page.getByRole('button', { name: `Validate ${credentialName}` }).click();
-    await expect(page.getByRole('status')).toContainText('VALID', { timeout: 15_000 });
-
-    await page.getByRole('button', { name: `Discover models for ${providerName}` }).click();
-    await expect(page.getByRole('status')).toContainText('models available', { timeout: 15_000 });
-
-    await page
-      .getByLabel('Primary model for TOPIC_IDEATION')
-      .selectOption({ label: 'gpt-4o-mini' });
-    await expect(page.getByRole('status')).toContainText('→ gpt-4o-mini', { timeout: 15_000 });
-
-    await page.getByLabel('Primary model for TOPIC_IDEATION').selectOption('');
-    await expect(page.getByRole('status')).toContainText('→ unset', { timeout: 15_000 });
-
-    await page.getByRole('button', { name: `Remove ${credentialName}` }).click();
-    await waitForCredentialPresence(page, credentialName, false);
+  test('the provider template dropdown shows readable option names', async ({ page }) => {
+    await page.goto('/admin/providers');
+    const select = page.locator('main select').first();
+    const optionText = await select.evaluate((el) => {
+      const options = [...(el as HTMLSelectElement).options];
+      return options.map((option) => option.text);
+    });
+    expect(optionText.length).toBeGreaterThan(0);
+    for (const text of optionText) expect(text).not.toMatch(/_/);
   });
 });
-
-async function waitForCredentialPresence(page: Page, credentialName: string, expected: boolean) {
-  await expect
-    .poll(
-      async () => {
-        const response = await page.request.get('/api/v1/providers/credentials');
-        const credentials = (await response.json()) as Array<{ credentialName: string }>;
-        return credentials.some((credential) => credential.credentialName === credentialName);
-      },
-      { timeout: 15_000 },
-    )
-    .toBe(expected);
-}

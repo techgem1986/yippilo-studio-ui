@@ -1,190 +1,232 @@
-import { Download, KeyRound, RefreshCcw, ShieldCheck, Trash2 } from 'lucide-react';
-import { useState } from 'react';
-import api from '@/api/client';
-import { Badge, Button, Field, Input, Modal, Panel, PanelHeader, Select, Switch } from '@/components/ui';
-import { downloadJson } from '@/lib/format';
+import { useEffect, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import type { SocialAccountDto, SocialPlatformDto, SocialPlatformReadinessDto } from '@/api/contracts';
+import { toErrorBanner } from '@/api/http-client';
+import { httpClient } from '@/api/transport';
+import { Badge, Button, ErrorBanner, Field, Input, Panel, PanelHeader, Tabs, type Tone } from '@/components/ui';
+import type { BannerError } from '@/components/ui';
+import { PLATFORM_META, PLATFORM_ORDER } from '@/data/platforms';
+import { useSession } from '@/screens/session-context';
 import { useApp } from '@/store/app-context';
 
-interface WorkspaceForm {
-  key: string;
-  name: string;
-  timezone: string;
-  currency: string;
-}
+type TabId = 'profile' | 'social' | 'account';
+const STATUS_TONE: Record<string, Tone> = { CONNECTED: 'success', EXPIRED: 'warning', PENDING: 'neutral', REVOKED: 'danger' };
 
+/** Settings (persona 1): profile, social accounts and permanent account deletion. */
 export function SettingsScreen() {
-  const { db, act, theme, toggleTheme, toast } = useApp();
-  const ws = db.workspaces.find((w) => w.id === db.activeWorkspaceId) ?? db.workspaces[0];
-  const wsKey = ws ? `${ws.id}:${ws.name}:${ws.timezone}:${ws.currency}` : '';
-  const [draft, setDraft] = useState<WorkspaceForm>({
-    key: wsKey,
-    name: ws?.name ?? '',
-    timezone: ws?.timezone ?? 'UTC',
-    currency: ws?.currency ?? 'USD',
-  });
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const tabParam = params.get('tab');
+  const tab: TabId = tabParam === 'social' || tabParam === 'account' ? tabParam : 'profile';
+  const { user, applyUser } = useSession();
+  const { logout } = useApp();
 
-  /** Fall back to the stored workspace when the draft belongs to a previous snapshot — no effect needed. */
-  const form: WorkspaceForm =
-    draft.key === wsKey ? draft : { key: wsKey, name: ws?.name ?? '', timezone: ws?.timezone ?? 'UTC', currency: ws?.currency ?? 'USD' };
-  const updateForm = (patch: Partial<Pick<WorkspaceForm, 'name' | 'timezone' | 'currency'>>) => setDraft({ ...form, ...patch });
+  const [displayName, setDisplayName] = useState(user?.displayName ?? '');
+  const [email, setEmail] = useState(user?.email ?? '');
+  const [accounts, setAccounts] = useState<SocialAccountDto[]>([]);
+  const [readiness, setReadiness] = useState<SocialPlatformReadinessDto[]>([]);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | BannerError | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function loadSocial() {
+    const [list, platforms] = await Promise.all([httpClient.listSocialAccounts(), httpClient.listSocialPlatforms()]);
+    setAccounts(list);
+    setReadiness(platforms);
+  }
+
+  useEffect(() => {
+    if (tab !== 'social') return;
+    // Deferred so the effect body itself never calls setState synchronously.
+    void Promise.resolve()
+      .then(() => loadSocial())
+      .catch((err: unknown) => setError(toErrorBanner(err)));
+  }, [tab]);
+
+  async function run(key: string, action: () => Promise<string | null>) {
+    setBusy(key);
+    setError(null);
+    setNotice(null);
+    try {
+      const message = await action();
+      if (message) setNotice(message);
+    } catch (err) {
+      setError(toErrorBanner(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function saveProfile(event: React.FormEvent) {
+    event.preventDefault();
+    void run('profile', async () => {
+      const updated = await httpClient.updateProfile({ displayName: displayName.trim(), email: email.trim() });
+      applyUser(updated);
+      return 'Profile saved.';
+    });
+  }
+
+  function connect(platform: SocialPlatformDto) {
+    void run(`connect-${platform}`, async () => {
+      const start = await httpClient.startSocialConnect(platform);
+      window.location.assign(start.authorizationUrl);
+      return null;
+    });
+  }
+
+  function disconnect(account: SocialAccountDto) {
+    void run(`disconnect-${account.id}`, async () => {
+      await httpClient.disconnectSocialAccount(account.id);
+      await loadSocial();
+      return `${account.accountName} disconnected.`;
+    });
+  }
+
+  function reconnect(account: SocialAccountDto) {
+    void run(`reconnect-${account.id}`, async () => {
+      const result = await httpClient.reconnectSocialAccount(account.id);
+      await loadSocial();
+      return result.authorizationStatus === 'CONNECTED' ? `${account.accountName} reconnected.` : `Reconnect status: ${result.authorizationStatus}.`;
+    });
+  }
+
+  function deleteAccount(event: React.FormEvent) {
+    event.preventDefault();
+    void run('delete', async () => {
+      await httpClient.deleteAccount({ password, confirm });
+      logout();
+      return null;
+    });
+  }
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-3xl space-y-5">
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 text-xs text-muted">Workspace, security, appearance and local data controls</p>
+        <p className="mt-1 text-xs text-muted">Your profile, connected social accounts and account controls.</p>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <Tabs<TabId>
+        value={tab}
+        onChange={(next) => setParams(next === 'profile' ? {} : { tab: next }, { replace: true })}
+        items={[
+          { value: 'profile', label: 'Profile' },
+          { value: 'social', label: 'Social accounts', count: accounts.length || undefined },
+          { value: 'account', label: 'Delete account' },
+        ]}
+      />
+
+      {error ? <ErrorBanner error={error} /> : null}
+      {notice ? <div role="status" className="rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-xs text-success">{notice}</div> : null}
+
+      {tab === 'profile' ? (
         <Panel>
-          <PanelHeader title="Workspace" subtitle="Each workspace keeps its own videos, series and settings." />
-          <div className="space-y-3.5 px-4 py-4">
-            <Field label="Workspace name">
-              <Input value={form.name} onChange={(e) => updateForm({ name: e.target.value })} />
+          <PanelHeader title="Profile" subtitle="How your account is shown in the studio" />
+          <form onSubmit={saveProfile} className="grid gap-3 px-4 py-4 sm:grid-cols-2">
+            <Field label="Display name">
+              <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="name" />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Timezone">
-                <Select value={form.timezone} onChange={(e) => updateForm({ timezone: e.target.value })}>
-                  {['UTC', 'Asia/Kolkata', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles'].map((tz) => (
-                    <option key={tz} value={tz}>
-                      {tz}
-                    </option>
+            <Field label="Email">
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            </Field>
+            <div className="sm:col-span-2">
+              <Button type="submit" variant="primary" size="sm" disabled={busy === 'profile'}>
+                {busy === 'profile' ? 'Saving…' : 'Save profile'}
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      ) : null}
+
+      {tab === 'social' ? (
+        <div className="space-y-4">
+          <Link
+            to="/journey"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary underline-offset-2 hover:underline"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Back to Create Video
+          </Link>
+          <Panel>
+            <PanelHeader title="Connected accounts" subtitle="Where your videos are published" />
+            <div className="px-4 py-3">
+              {accounts.length === 0 ? (
+                <p className="text-xs text-muted">No social accounts connected yet. Connect one below to publish videos.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {accounts.map((account) => (
+                    <li key={account.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-panel2 px-3 py-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold">{PLATFORM_META[account.platform]?.label ?? account.platform}</span>
+                          <span className="text-muted">{account.accountName}</span>
+                          <Badge tone={STATUS_TONE[account.authorizationStatus] ?? 'neutral'}>{account.authorizationStatus.toLowerCase()}</Badge>
+                        </div>
+                        {account.lastError ? <div className="mt-0.5 text-danger">{account.lastError}</div> : null}
+                      </div>
+                      <div className="flex gap-1.5">
+                        {account.authorizationStatus === 'EXPIRED' ? (
+                          <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => reconnect(account)}>Reconnect</Button>
+                        ) : null}
+                        <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => disconnect(account)}>Disconnect</Button>
+                      </div>
+                    </li>
                   ))}
-                </Select>
-              </Field>
-              <Field label="Currency">
-                <Select value={form.currency} onChange={(e) => updateForm({ currency: e.target.value })}>
-                  {['USD', 'EUR', 'GBP', 'INR'].map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+                </ul>
+              )}
             </div>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={async () => {
-                const result = await act('workspace', () => api.workspace.update({ name: form.name, timezone: form.timezone, currency: form.currency }));
-                if (result.ok) toast('Workspace updated', 'SUCCESS');
-              }}
-            >
-              Save workspace
-            </Button>
-            <div className="text-[11px] text-muted">
-              {ws?.workspaceType === 'TEAM' ? 'Team' : 'Personal'} workspace · owner {db.user.displayName} · {db.workspaces.length}{' '}
-              {db.workspaces.length === 1 ? 'workspace' : 'workspaces'} on this computer
-            </div>
-          </div>
-        </Panel>
+          </Panel>
 
-        <Panel>
-          <PanelHeader title="Security" subtitle="Demo studio: keys are masked and nothing is uploaded." />
-          <div className="space-y-3 px-4 py-4 text-xs">
-            <div className="flex items-center justify-between rounded-lg border border-line bg-panel2 px-3 py-2.5">
-              <span className="flex items-center gap-2">
-                <KeyRound className="h-3.5 w-3.5 text-primary" /> Demo key version
-              </span>
-              <Badge tone="primary">{db.settings.encryptionKeyVersion}</Badge>
-            </div>
-            <div className="flex items-center justify-between rounded-lg border border-line bg-panel2 px-3 py-2.5">
-              <span className="flex items-center gap-2">
-                <ShieldCheck className="h-3.5 w-3.5 text-muted" /> Keys and passwords
-              </span>
-              <span className="text-muted">Demo only — nothing real is stored</span>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={async () => {
-                const result = await act('rotate', () => api.settings.rotateEncryptionKey());
-                if (result.ok) toast(`Demo key version changed → ${result.value}`, 'SUCCESS');
-              }}
-            >
-              <RefreshCcw className="h-3.5 w-3.5" /> Rotate the demo key
-            </Button>
-            <p className="text-[11px] leading-relaxed text-muted">
-              Rotating is a demo — it just shows how key changes would look.
-            </p>
-          </div>
-        </Panel>
-
-        <Panel>
-          <PanelHeader title="Appearance" subtitle="Dark and light themes share one component system" />
-          <div className="flex items-center justify-between px-4 py-4">
-            <div>
-              <div className="text-xs font-medium">{theme === 'dark' ? 'Dark theme' : 'Light theme'}</div>
-              <div className="text-[11px] text-muted">Toggle to preview both palettes</div>
-            </div>
-            <Switch checked={theme === 'dark'} onChange={toggleTheme} label="Toggle theme" />
-          </div>
-        </Panel>
-
-        <Panel>
-          <PanelHeader title="Runtime" subtitle="How this studio is running." />
-          <div className="space-y-2.5 px-4 py-4 text-[11px]">
-            {[
-              ['Mode', 'Demo (in this browser)'],
-              ['Credits', db.settings.aiBillingMode === 'HYBRID' ? 'Own keys + included credits' : 'Own keys only'],
-              ['Video maker', db.settings.videoRenderer === 'FFMPEG' ? 'Built in' : db.settings.videoRenderer],
-              ['Media folder', db.settings.storageBucket],
-              ['Videos rendered at once', String(db.settings.renderWorkerConcurrency)],
-            ].map(([k, v]) => (
-              <div key={k} className="flex items-center justify-between">
-                <span className="text-muted">{k}</span>
-                <span className="font-mono">{v}</span>
+          <Panel>
+            <PanelHeader title="Connect a social account" subtitle="Connect YouTube, Facebook or Instagram" />
+            <div className="space-y-2 px-4 py-3">
+              <div className="flex flex-wrap gap-2">
+                {PLATFORM_ORDER.map((platform) => {
+                  const ready = readiness.find((item) => item.platform === platform);
+                  return (
+                    <Button key={platform} size="sm" variant="secondary" disabled={busy !== null} onClick={() => connect(platform as SocialPlatformDto)}>
+                      Connect {PLATFORM_META[platform].label}
+                      {ready && !ready.configured ? ' (admin setup needed)' : ''}
+                    </Button>
+                  );
+                })}
               </div>
-            ))}
+              {readiness.some((item) => !item.configured) ? (
+                <p className="text-[11px] text-muted">
+                  Platforms marked “admin setup needed” require the platform administrator to configure the OAuth app in Admin Settings.
+                </p>
+              ) : null}
+            </div>
+          </Panel>
+        </div>
+      ) : null}
+
+      {tab === 'account' ? (
+        <Panel>
+          <PanelHeader title="Delete account" subtitle="Permanently remove your account and all of its content" />
+          <div className="px-4 py-4">
+            <p className="text-xs leading-relaxed text-muted">
+              Deleting your account removes your series, videos, media, connected social accounts, usage history and
+              stored files. This cannot be undone. Enter your password and type <strong>DELETE</strong> to confirm.
+            </p>
+            <form onSubmit={deleteAccount} className="mt-4 grid gap-3 sm:grid-cols-2">
+              <Field label="Password">
+                <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+              </Field>
+              <Field label="Type DELETE to confirm">
+                <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="DELETE" />
+              </Field>
+              <div className="sm:col-span-2">
+                <Button type="submit" variant="danger" size="sm" disabled={busy === 'delete' || !password || !confirm}>
+                  {busy === 'delete' ? 'Deleting…' : 'Delete my account'}
+                </Button>
+              </div>
+            </form>
           </div>
         </Panel>
-
-      </div>
-
-      <Panel>
-        <PanelHeader title="Demo data controls" subtitle="Download your studio data, or put the demo data back." />
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-          <div className="max-w-xl text-[11px] leading-relaxed text-muted">
-            The export contains your demo data with keys masked. Resetting puts the demo data back; your session stays signed in.
-          </div>
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => downloadJson('yippilo-studio-workspace.json', db)}>
-              <Download className="h-4 w-4" /> Export JSON
-            </Button>
-            <Button variant="danger" onClick={() => setConfirmReset(true)}>
-              <Trash2 className="h-4 w-4" /> Reset demo workspace
-            </Button>
-          </div>
-        </div>
-      </Panel>
-
-      <Modal
-        open={confirmReset}
-        onClose={() => setConfirmReset(false)}
-        title="Reset the demo workspace?"
-        subtitle="This replaces everything with the demo data."
-        width="max-w-md"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setConfirmReset(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              onClick={async () => {
-                setConfirmReset(false);
-                const result = await act('reset', () => api.settings.resetWorkspace());
-                if (result.ok) toast('Workspace reset to the seeded demo data', 'SUCCESS');
-              }}
-            >
-              Yes, reset everything
-            </Button>
-          </>
-        }
-      >
-        <p className="text-xs leading-relaxed text-muted">Everything is replaced by the seed dataset. Your session stays signed in.</p>
-      </Modal>
+      ) : null}
     </div>
   );
 }
+

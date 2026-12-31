@@ -1,9 +1,7 @@
 import { Search } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { apiMode } from '@/api/transport';
-import { PRODUCTION_STATUS_LABELS } from '@/data/labels';
+import { useMemo, useRef, useState } from 'react';
+import { useFocusTrap } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import { useApp } from '@/store/app-context';
 
 export interface PaletteEntry {
   label: string;
@@ -11,135 +9,98 @@ export interface PaletteEntry {
   to: string;
 }
 
+/** ⌘K command palette: filters nav entries and opens the selected page. */
 export function CommandPalette({
   entries,
   onClose,
-  onNavigate,
   returnFocusTo,
+  onNavigate,
 }: {
   entries: PaletteEntry[];
   onClose: () => void;
+  returnFocusTo?: React.RefObject<HTMLButtonElement | null>;
   onNavigate: (to: string) => void;
-  /** Trigger element that opened the palette; focus returns here on close (A11Y-003). */
-  returnFocusTo?: { current: HTMLElement | null };
 }) {
-  const { db } = useApp();
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState<number | null>(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const closeRef = useRef(onClose);
-  const returnRef = useRef(returnFocusTo);
+  const [active, setActive] = useState(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(true, dialogRef);
 
-  useEffect(() => {
-    closeRef.current = onClose;
-    returnRef.current = returnFocusTo;
-  });
+  const results = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return entries;
+    return entries.filter((entry) => `${entry.label} ${entry.hint}`.toLowerCase().includes(needle));
+  }, [entries, query]);
 
-  useEffect(() => {
-    inputRef.current?.focus();
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeRef.current();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => {
-      window.removeEventListener('keydown', handler);
-      returnRef.current?.current?.focus?.();
-    };
-  }, []);
+  function close() {
+    onClose();
+    returnFocusTo?.current?.focus();
+  }
 
-  const results = useMemo<PaletteEntry[]>(() => {
-    const q = query.trim().toLowerCase();
-    const pages = entries.filter((e) => e.label.toLowerCase().includes(q));
-    // HTTP mode never surfaces mock records from the prototype database.
-    if (apiMode === 'http') {
-      return pages.slice(0, 12);
-    }
-    const videos = db.videos
-      .filter((v) => v.title.toLowerCase().includes(q))
-      .map((v) => ({ label: v.title, hint: `Video · ${PRODUCTION_STATUS_LABELS[v.productionStatus]}`, to: `/editor?video=${v.id}` }));
-    const series = db.series.filter((s) => s.name.toLowerCase().includes(q)).map((s) => ({ label: s.name, hint: 'Series', to: `/series?series=${s.id}` }));
-    const providers = db.providers.filter((p) => p.providerName.toLowerCase().includes(q)).map((p) => ({ label: p.providerName, hint: 'AI provider', to: '/providers' }));
-    return [...pages, ...videos, ...series, ...providers].slice(0, 12);
-  }, [db, entries, query]);
-
-  const activeIndex = Math.min(active ?? 0, Math.max(0, results.length - 1));
-
-  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActive((i) => (results.length ? ((i ?? 0) + 1) % results.length : 0));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActive((i) => (results.length ? ((i ?? 0) - 1 + results.length) % results.length : 0));
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const target = results[activeIndex];
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActive((i) => Math.min(results.length - 1, i + 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActive((i) => Math.max(0, i - 1));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const target = results[active];
       if (target) onNavigate(target.to);
     }
   }
 
-  const activeId = results.length > 0 ? `palette-option-${activeIndex}` : undefined;
-
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/60 p-6 backdrop-blur-sm animate-fadeIn" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 px-4 pt-[12vh]" onMouseDown={close} onKeyDown={onKeyDown}>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        title="Search everything"
-        className="mt-24 w-full max-w-xl rounded-2xl border border-line bg-panel shadow-pop"
-        onMouseDown={(e) => e.stopPropagation()}
+        aria-label="Jump to page"
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-panel shadow-pop"
+        onMouseDown={(event) => event.stopPropagation()}
       >
-        <h2 className="sr-only">Search everything</h2>
-        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <Search className="h-4 w-4 text-muted" aria-hidden="true" />
-          <label htmlFor="palette-search" className="sr-only">
-            Search everything
-          </label>
+        <div className="flex items-center gap-2 border-b border-line px-3.5 py-2.5">
+          <Search className="h-4 w-4 text-muted" aria-hidden />
           <input
-            ref={inputRef}
-            id="palette-search"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="palette-results"
-            aria-autocomplete="list"
-            aria-activedescendant={activeId}
+            autoFocus
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
+            onChange={(event) => {
+              setQuery(event.target.value);
               setActive(0);
             }}
-            onKeyDown={onKeyDown}
-            placeholder="Jump to a page, video, series or provider…"
-            className="w-full bg-transparent text-sm outline-none placeholder:text-muted/70"
+            placeholder="Jump to…"
+            aria-label="Search pages"
+            className="h-7 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-muted"
           />
+          <kbd className="rounded border border-line px-1.5 py-0.5 text-[10px] text-muted">esc</kbd>
         </div>
-        <div id="palette-results" role="listbox" aria-label="Search results" className="max-h-[340px] overflow-y-auto p-2">
+        <ul role="listbox" aria-label="Pages" className="max-h-72 overflow-y-auto p-1.5">
           {results.length === 0 ? (
-            <div className="px-3 py-8 text-center text-xs text-muted">No matches</div>
+            <li className="px-3 py-6 text-center text-xs text-muted">No matching pages</li>
           ) : (
-            results.map((r, i) => (
-              <button
-                key={`${r.to}-${i}`}
-                id={`palette-option-${i}`}
-                type="button"
-                role="option"
-                aria-selected={i === activeIndex}
-                onMouseEnter={() => setActive(i)}
-                onClick={() => onNavigate(r.to)}
-                className={cn(
-                  'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm transition',
-                  i === activeIndex ? 'bg-panel2 text-fg' : 'hover:bg-panel2',
-                )}
-              >
-                <span className="truncate">{r.label}</span>
-                <span className="shrink-0 text-[10px] uppercase tracking-wide text-muted">{r.hint}</span>
-              </button>
+            results.map((entry, index) => (
+              <li key={entry.to} role="option" aria-selected={index === active}>
+                <button
+                  type="button"
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => onNavigate(entry.to)}
+                  className={cn(
+                    'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] transition',
+                    index === active ? 'bg-primary/15 text-primary' : 'text-fg hover:bg-panel2',
+                  )}
+                >
+                  <span className="font-medium">{entry.label}</span>
+                  <span className="text-[10px] text-muted">{entry.hint}</span>
+                </button>
+              </li>
             ))
           )}
-        </div>
+        </ul>
       </div>
     </div>
   );

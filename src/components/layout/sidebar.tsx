@@ -1,25 +1,16 @@
-import { LogOut, Sparkles } from 'lucide-react';
+import { LogOut, ShieldCheck, Sparkles } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
-import api from '@/api/client';
-import { apiMode } from '@/api/transport';
-import { Button, Select, StatusDot } from '@/components/ui';
+import { Button } from '@/components/ui';
+import { initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { useOptionalHttpWorkspace } from '@/screens/http-workspace-context';
+import { useSession } from '@/screens/session-context';
 import { useApp } from '@/store/app-context';
-import { NAV } from './nav';
+import { visibleNav } from './nav';
 
-function initials(name: string): string {
-  return name
-    .split(' ')
-    .map((part) => part[0])
-    .join('');
-}
 export function Sidebar() {
-  const { db, logout, act } = useApp();
-  const httpCtx = useOptionalHttpWorkspace();
-  const http = apiMode === 'http' ? httpCtx : null;
-  const displayName = http ? (http.user?.displayName ?? 'Backend session') : db.user.displayName;
-  const email = http ? (http.user?.email ?? '') : db.user.email;
+  const { logout } = useApp();
+  const { user, isAdmin } = useSession();
+  const sections = visibleNav(isAdmin);
 
   return (
     <aside className="hidden w-[236px] shrink-0 flex-col border-r border-line bg-panel/70 md:flex">
@@ -29,50 +20,16 @@ export function Sidebar() {
         </span>
         <div>
           <div className="text-sm font-semibold leading-none">Yippilo Studio</div>
-          <div className="mt-1 text-[10px] uppercase tracking-[0.16em] text-muted">Local-first studio</div>
+          <div className="mt-1 text-[10px] text-muted">AI video studio</div>
         </div>
       </div>
 
-      <div className="px-3 pb-3">
-        {http ? (
-          <Select
-            value={http.activeWorkspaceId ?? ''}
-            onChange={(event) => http.selectWorkspace(event.target.value || null)}
-            className="h-9 text-xs"
-            aria-label="Workspace"
-            disabled={http.workspaces.length === 0}
-          >
-            {http.workspaces.length === 0 ? <option value="">No workspaces</option> : null}
-            {http.workspaces.map((workspace) => (
-              <option key={workspace.id} value={workspace.id}>
-                {workspace.name} · {workspace.workspaceType}
-              </option>
-            ))}
-          </Select>
-        ) : (
-          <Select
-            value={db.activeWorkspaceId}
-            onChange={(e) => act('workspace', () => api.workspace.setActive(e.target.value))}
-            className="h-9 text-xs"
-            aria-label="Workspace"
-          >
-            {db.workspaces.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name} · {w.workspaceType}
-              </option>
-            ))}
-          </Select>
-        )}
-      </div>
-
       <nav aria-label="Main" className="flex-1 space-y-4 overflow-y-auto px-3 pb-4">
-        {NAV.map((section) => (
+        {sections.map((section) => (
           <div key={section.group}>
             <div className="label-caps px-3 pb-1.5">{section.group}</div>
             <div className="space-y-0.5">
-              {section.items
-                .filter((item) => apiMode === 'http' || !item.httpOnly)
-                .map((item) => (
+              {section.items.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -94,30 +51,22 @@ export function Sidebar() {
       </nav>
 
       <div className="border-t border-line p-3">
-        {http ? (
-          <div className="mb-2 flex items-center justify-between rounded-lg border border-success/25 bg-success/10 px-2.5 py-2 text-[11px] text-success">
-            <span className="flex items-center gap-1.5">
-              <StatusDot tone="success" /> Backend session
-            </span>
-            <span className="font-mono text-[10px] opacity-80">
-              {http.systemInfo?.runtimeRole?.toLowerCase() ?? 'api'}
-            </span>
+        {isAdmin ? (
+          <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-violet/25 bg-violet/10 px-2.5 py-2 text-[11px] text-violet-text">
+            <ShieldCheck className="h-3.5 w-3.5" /> Platform administrator
           </div>
-        ) : (
-          <div className="mb-2 flex items-center justify-between rounded-lg border border-success/25 bg-success/10 px-2.5 py-2 text-[11px] text-success">
-            <span className="flex items-center gap-1.5">
-              <StatusDot tone="neutral" /> Mock secrets masked
-            </span>
-            <span className="font-mono text-[10px] opacity-80">{db.settings.encryptionKeyVersion}</span>
-          </div>
-        )}
+        ) : null}
         <div className="flex items-center gap-2.5 px-1 py-1.5">
           <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-violet to-primary text-[11px] font-semibold text-white">
-            {initials(displayName)}
+            {initials(user?.displayName ?? 'Studio')}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-semibold">{displayName}</div>
-            <div className="truncate text-[10px] text-muted">{email}</div>
+            <div className="truncate text-xs font-semibold" title={user?.displayName ?? undefined}>
+              {user?.displayName ?? 'Account'}
+            </div>
+            <div className="truncate text-[10px] text-muted" title={user?.email ?? undefined}>
+              {user?.email ?? ''}
+            </div>
           </div>
           <Button variant="ghost" size="icon" title="Sign out" aria-label="Sign out" onClick={logout}>
             <LogOut className="h-4 w-4" />

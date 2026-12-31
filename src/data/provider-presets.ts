@@ -1,6 +1,6 @@
 import type { Capability } from './types';
 
-export interface ProviderPreset {
+interface ProviderPreset {
   providerName: string;
   providerCode: string;
   vendor: string;
@@ -19,5 +19,3 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   { providerName: 'Cloudflare Workers AI', providerCode: 'cloudflare_workers_ai', vendor: 'Cloudflare', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai', capabilities: ['TEXT', 'IMAGE'] },
   { providerName: 'OpenAI-compatible endpoint', providerCode: 'openai_compatible', vendor: 'Custom', baseUrl: 'https://api.openai.com/v1', capabilities: ['TEXT', 'IMAGE'] },
 ];
-
-export const ALL_CAPABILITIES: Capability[] = ['TEXT', 'IMAGE', 'VIDEO', 'SPEECH', 'TRANSCRIBE', 'MUSIC'];

@@ -1,71 +1,69 @@
 import {
   BarChart3,
-  CalendarDays,
-  Clapperboard,
+  BookOpen,
   Film,
-  Images,
+  Home,
   Layers,
-  LayoutDashboard,
-  PenLine,
   Plug,
-  Receipt,
   Settings as SettingsIcon,
-  Share2,
+  SlidersHorizontal,
   Sparkles,
-  Workflow,
 } from 'lucide-react';
-import { apiMode } from '@/api/transport';
 import type { PaletteEntry } from './command-palette';
 
-export interface NavItem {
+interface NavItem {
   to: string;
   label: string;
   icon: typeof Film;
   end?: boolean;
-  /** Route backed by the HTTP API only; hidden in prototype/mock mode. */
-  httpOnly?: boolean;
+  /** Shown only to platform administrators (users.role = ADMIN). */
+  adminOnly?: boolean;
 }
 
-export const NAV: { group: string; items: NavItem[] }[] = [
-  { group: 'Workspace', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true }] },
+/**
+ * Persona navigation (D1/D2): every signed-in account sees the Studio group; platform
+ * administrators additionally see the Admin group.
+ */
+const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: 'Studio',
     items: [
-      { to: '/journey', label: 'Create a video', icon: Sparkles },
+      { to: '/', label: 'Home', icon: Home, end: true },
+      { to: '/journey', label: 'Create Video', icon: Sparkles },
       { to: '/series', label: 'Series', icon: Layers },
-      { to: '/scripts', label: 'Script studio', icon: PenLine },
-      { to: '/media', label: 'Media library', icon: Images, httpOnly: true },
-      { to: '/videos', label: 'Video library', icon: Film },
-      { to: '/editor', label: 'Video editor', icon: Clapperboard },
-    ],
-  },
-  {
-    group: 'Distribute',
-    items: [
-      { to: '/platforms', label: 'Social accounts', icon: Share2 },
-      { to: '/calendar', label: 'Publishing calendar', icon: CalendarDays },
-      { to: '/automation', label: 'Automation', icon: Workflow },
-    ],
-  },
-  {
-    group: 'Platform',
-    items: [
-      { to: '/providers', label: 'AI providers', icon: Plug },
-      { to: '/billing', label: 'Usage & billing', icon: Receipt },
-      { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+      { to: '/videos', label: 'Video Library', icon: Film },
       { to: '/settings', label: 'Settings', icon: SettingsIcon },
+      { to: '/guide', label: 'Guide', icon: BookOpen },
+    ],
+  },
+  {
+    group: 'Admin',
+    items: [
+      { to: '/admin/usage', label: 'Usage Dashboard', icon: BarChart3, adminOnly: true },
+      { to: '/admin/providers', label: 'AI Providers', icon: Plug, adminOnly: true },
+      { to: '/admin/settings', label: 'Admin Settings', icon: SlidersHorizontal, adminOnly: true },
     ],
   },
 ];
 
+/** Navigation sections visible to the given role. */
+export function visibleNav(isAdmin: boolean): { group: string; items: NavItem[] }[] {
+  return NAV.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => isAdmin || !item.adminOnly),
+  })).filter((section) => section.items.length > 0);
+}
+
 /**
  * One name per route: the sidebar label, the topbar title, the page `<h1>` and the command
- * palette entry all read from `TITLES` so they can never drift apart (CONSIST-001).
+ * palette entry all read from `TITLES` so they can never drift apart.
  */
 export const TITLES: Record<string, string> = Object.fromEntries(
   NAV.flatMap((section) => section.items).map((item) => [item.to, item.label]),
 );
 
-export const PALETTE_ENTRIES: PaletteEntry[] = NAV.flatMap((s) => s.items)
-  .filter((item) => apiMode === 'http' || !item.httpOnly)
-  .map((i) => ({ label: i.label, hint: 'page', to: i.to }));
+export function paletteEntries(isAdmin: boolean): PaletteEntry[] {
+  return visibleNav(isAdmin)
+    .flatMap((section) => section.items)
+    .map((item) => ({ label: item.label, hint: 'page', to: item.to }));
+}

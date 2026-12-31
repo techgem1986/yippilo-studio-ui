@@ -15,6 +15,7 @@ export default {
         'primary-strong': 'hsl(var(--primary-strong) / <alpha-value>)',
         violet: 'hsl(var(--violet) / <alpha-value>)',
         'violet-strong': 'hsl(var(--violet-strong) / <alpha-value>)',
+        'violet-text': 'hsl(var(--violet-text) / <alpha-value>)',
         success: 'hsl(var(--success) / <alpha-value>)',
         warning: 'hsl(var(--warning) / <alpha-value>)',
         danger: 'hsl(var(--danger) / <alpha-value>)',

@@ -2,10 +2,11 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
+import { useSession } from '@/screens/session-context';
 import { useApp } from '@/store/app-context';
 import { CommandPalette } from './command-palette';
 import { MobileNav } from './mobile-nav';
-import { PALETTE_ENTRIES } from './nav';
+import { paletteEntries } from './nav';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 
@@ -13,6 +14,7 @@ const TOAST_HEADING = { ERROR: 'Action failed', SUCCESS: 'Done', WARNING: 'Heads
 
 export function AppShell() {
   const { toasts, dismissToast } = useApp();
+  const { isAdmin } = useSession();
   const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
@@ -52,7 +54,7 @@ export function AppShell() {
         type="button"
         onClick={() => dismissToast(t.id)}
         aria-label={`Dismiss notification: ${t.message}`}
-        className="grid h-6 w-6 shrink-0 place-items-center rounded-md opacity-70 transition hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        className="grid h-6 w-6 shrink-0 place-items-center rounded-md opacity-70 transition hover:opacity-100 focus:outline-none focus-ring"
       >
         <X className="h-3.5 w-3.5" />
       </button>
@@ -76,7 +78,7 @@ export function AppShell() {
 
       {paletteOpen ? (
         <CommandPalette
-          entries={PALETTE_ENTRIES}
+          entries={paletteEntries(isAdmin)}
           onClose={() => setPaletteOpen(false)}
           returnFocusTo={paletteTriggerRef}
           onNavigate={(to) => {

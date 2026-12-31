@@ -1,5 +1,14 @@
-export const usd = (n: number, digits = 2) =>
-  n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const usd = (n: number, digits?: number) => {
+  // One precision rule everywhere (CONSIST-005): cents by default, but sub-cent non-zero amounts
+  // keep four decimals so a real charge is never rounded down to $0.00.
+  const places = digits ?? (n !== 0 && Math.abs(n) < 0.01 ? 4 : 2);
+  return n.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: places,
+    maximumFractionDigits: places,
+  });
+};
 
 export const compact = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
@@ -12,7 +21,7 @@ export const dayShort = (iso: string) => {
   return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 };
 
-export const timeShort = (iso: string) => {
+const timeShort = (iso: string) => {
   const d = new Date(iso);
   return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
 };
@@ -51,8 +60,6 @@ export const initials = (value: string) =>
 export const isSameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-export const monthLabel = (d: Date) => `${d.toLocaleString('en-US', { month: 'long' })} ${d.getFullYear()}`;
-
 /** Monday-first 6x7 calendar grid for a month. */
 export function monthGrid(year: number, month: number): Date[] {
   const first = new Date(year, month, 1);
@@ -67,27 +74,6 @@ export function toLocalInput(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function downloadCsv(filename: string, rows: (string | number)[][]) {
-  const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-export function downloadJson(filename: string, value: unknown) {
-  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 /**
  * Spend over the last `days` from negative, non-reservation transactions (absolute value).
  * Lives here rather than in a component because it reads the clock, which is impure in render.
@@ -99,36 +85,4 @@ export function recentSpend(transactions: { amount: number; createdAt: string; t
       .filter((t) => t.amount < 0 && new Date(t.createdAt).getTime() > cutoff && t.transactionType !== 'RESERVE')
       .reduce((sum, t) => sum + t.amount, 0),
   );
-}
-
-/**
- * Spend between `olderDays` and `newerDays` ago, e.g. `recentSpendBetween(tx, 60, 30)` is the
- * 30-day window before the last 30 days — the comparison period for spend deltas.
- */
-export function recentSpendBetween(
-  transactions: { amount: number; createdAt: string; transactionType: string }[],
-  olderDays: number,
-  newerDays: number,
-): number {
-  const from = Date.now() - olderDays * 86_400_000;
-  const to = Date.now() - newerDays * 86_400_000;
-  return Math.abs(
-    transactions
-      .filter((t) => {
-        const at = new Date(t.createdAt).getTime();
-        return t.amount < 0 && at > from && at <= to && t.transactionType !== 'RESERVE';
-      })
-      .reduce((sum, t) => sum + t.amount, 0),
-  );
-}
-
-/**
- * Percentage change vs a comparison period. Returns `undefined` when there is nothing to compare
- * against, so a fresh workspace never shows a made-up delta (COPY-006).
- */
-export function percentDelta(current: number, previous: number): string | undefined {
-  if (!Number.isFinite(current) || !Number.isFinite(previous) || previous <= 0) return undefined;
-  const pct = Math.round(((current - previous) / previous) * 100);
-  if (pct === 0) return '0%';
-  return `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`;
 }

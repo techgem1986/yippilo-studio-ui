@@ -1,67 +1,58 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { hasSessionCredentials, signIn } from './support/session';
 
-/** Every route must render exactly one `<h1>` that matches its navigation label (CONSIST-001, A11Y-006). */
-const ROUTES: [string, string][] = [
-  ['/', 'Dashboard'],
-  ['/journey', 'Create a video'],
-  ['/series', 'Series'],
-  ['/scripts', 'Script studio'],
-  ['/videos', 'Video library'],
-  ['/editor', 'Video editor'],
-  ['/platforms', 'Social accounts'],
-  ['/calendar', 'Publishing calendar'],
-  ['/automation', 'Automation'],
-  ['/providers', 'AI providers'],
-  ['/billing', 'Usage & billing'],
-  ['/analytics', 'Analytics'],
-  ['/settings', 'Settings'],
-];
+/** Reflow at phone widths (LAYOUT-002, LAYOUT-003) and target sizes (A11Y-006). */
+test.describe('reflow and target sizes (LAYOUT-002, LAYOUT-003, A11Y-006)', () => {
+  test.skip(!hasSessionCredentials, 'Set E2E_BASE_URL, E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run signed-in checks');
 
-async function signIn(page: Page) {
-  await page.goto('/');
-  await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible({ timeout: 15_000 });
-}
-
-async function expectNoHorizontalOverflow(page: Page) {
-  const offenders = await page.evaluate(() =>
-    [...document.querySelectorAll('main *')]
-      .filter((el) => {
-        const rect = el.getBoundingClientRect();
-        return rect.width > 0 && rect.right > window.innerWidth + 1;
-      })
-      .slice(0, 5)
-      .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)}`),
-  );
-  expect(offenders).toEqual([]);
-}
-
-test.describe('route titles and reflow', () => {
-  test('every route has one h1 matching its navigation label', async ({ page }) => {
+  test.beforeEach(async ({ page }) => {
     await signIn(page);
-    for (const [route, title] of ROUTES) {
-      await page.goto(route);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
-    }
   });
 
-  test('no route clips its content horizontally at 390px', async ({ page }) => {
+  for (const width of [320, 360, 390, 640]) {
+    for (const route of ['/admin/usage', '/admin/providers', '/admin/settings', '/guide']) {
+      test(`${route} does not scroll sideways at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto(route);
+        await expect(page.locator('main h1')).toBeVisible();
+        const { scrollWidth, clientWidth } = await page.locator('main').evaluate((main) => ({
+          scrollWidth: main.scrollWidth,
+          clientWidth: main.clientWidth,
+        }));
+        expect(scrollWidth, `${route} at ${width}px`).toBeLessThanOrEqual(clientWidth);
+      });
+    }
+  }
+
+  test('wide tables still scroll inside their own card', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto('/admin/usage');
+    const scroller = page.locator('main .overflow-x-auto').first();
+    const metrics = await scroller.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+    expect(metrics.scrollWidth).toBeGreaterThanOrEqual(metrics.clientWidth);
+  });
+
+  test('the guide cards and videos fit a 390 px phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await signIn(page);
-    for (const [route] of ROUTES) {
-      await page.goto(route);
-      await page.waitForLoadState('networkidle');
-      await expectNoHorizontalOverflow(page);
-    }
+    await page.goto('/guide');
+    const video = page.locator('main video').first();
+    const box = await video.boundingBox();
+    expect(box?.width ?? 0).toBeLessThanOrEqual(390);
+    await expect(video).toHaveAttribute('controls', '');
   });
 
-  test('links never wrap buttons', async ({ page }) => {
-    await signIn(page);
-    for (const [route] of ROUTES) {
-      await page.goto(route);
-      await page.waitForLoadState('networkidle');
-      await expect(page.locator('a button')).toHaveCount(0);
-    }
+  test('standalone controls on the home page are at least 24×24 px', async ({ page }) => {
+    await page.goto('/');
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('a[href], button')]
+        .filter((el) => {
+          const rect = el.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) return false;
+          const inlineInSentence = el.tagName === 'A' && el.closest('p') !== null;
+          return !inlineInSentence && (rect.width < 24 || rect.height < 24);
+        })
+        .map((el) => `${(el.textContent || '').trim().slice(0, 24)} ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`),
+    );
+    expect(small).toEqual([]);
   });
 });

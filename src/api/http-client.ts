@@ -1,103 +1,53 @@
-import { readStoredWorkspaceId } from '@/lib/workspace-selection';
 import type {
   AddCredentialRequest,
-  BudgetDto,
-  BudgetRequest,
-  CreateSeriesRequest,
-  CreateWorkspaceRequest,
-  CredentialDto,
-  GenerateAudioRequest,
-  GenerateImageRequest,
-  GenerateScriptRequest,
-  GenerateTopicsRequest,
-  GenerateVideoClipRequest,
-  HookResponse,
-  JobDto,
-  JobPageDto,
-  LoginRequest,
-  MediaAssetDto,
-  MediaAssetPageDto,
-  MediaVersionDto,
-  ModelDiscoveryDto,
-  NicheDto,
-  NicheRequest,
-  PageResponse,
-  PlatformMetadataDto,
-  ProblemDetails,
-  ProjectDto,
-  PromptTemplateDto,
-  PromptTemplateRequest,
-  ProviderDto,
-  ProviderHealthDto,
-  ProviderModelDto,
-  RegenerateMediaRequest,
-  RegisterProviderRequest,
-  RegisterRequest,
-  RenderVideoRequest,
-  ReorderScenesRequest,
-  SaveVersionRequest,
-  SceneManifestRequest,
-  ScriptDto,
-  ScriptVersionDto,
-  SeriesDto,
-  SessionResponse,
-  SystemInfo,
-  TaskMappingDto,
-  TaskMappingRequest,
-  TopicDto,
-  UpdateProfileRequest,
-  UpdateProviderRequest,
-  UpdateSceneRequest,
-  UpdateScriptRequest,
-  UpdateSeriesRequest,
-  UpdateVideoRequest,
-  UpdateWorkspaceRequest,
-  UploadMediaInput,
-  UsageSummaryDto,
-  UserDto,
-  VideoProjectDto,
-  WorkspaceDto,
-  WorkspaceMemberDto,
-  AddSceneRequest,
-  ActivityEventDto,
-  AnalyticsOverviewDto,
+  AdminUsageOverviewDto,
   AutomationConfigDto,
   AutomationConfigRequest,
   AutomationRunDto,
-  BillingAccountDto,
+  BudgetDto,
+  BudgetRequest,
   ConnectAccountRequest,
-  CreatePublishingJobRequest,
-  CreateVideoRequest,
-  CreditBalanceDto,
-  CreditTransactionPageDto,
-  DashboardSummaryDto,
+  CreateSeriesRequest,
+  CredentialDto,
+  DeleteAccountRequest,
+  JobDto,
+  JourneyOptionsDto,
+  LoginRequest,
+  MediaAssetDto,
   MediaDeliveryConfigDto,
-  NotificationDto,
+  ModelDiscoveryDto,
   OAuthStartDto,
-  PublishingJobDetailDto,
+  ProblemDetails,
+  ProviderDto,
+  ProviderHealthDto,
+  ProviderModelDto,
+  PublishNowRequest,
+  PublishNowTargetDto,
   PublishingJobDto,
-  PublishingJobPageDto,
-  ReconciliationEntryDto,
-  ReschedulePublishingRequest,
+  RegisterProviderRequest,
+  RegisterRequest,
+  RenderVideoRequest,
+  SaveSocialOAuthAppRequest,
+  SeriesDto,
+  SessionResponse,
   SocialAccountDto,
   SocialOAuthAppDto,
-  SaveSocialOAuthAppRequest,
   SocialPlatformDto,
   SocialPlatformReadinessDto,
+  SystemInfo,
   SystemSettingsDto,
+  TaskMappingDto,
+  TaskMappingRequest,
   UpdateMediaDeliveryRequest,
-  UsageRecordPageDto,
+  UpdateProfileRequest,
+  UpdateProviderRequest,
+  UpdateSeriesRequest,
+  UploadMediaInput,
+  UsageSummaryDto,
+  UserDto,
+  VideoLibraryItemDto,
+  VideoProjectDto,
 } from './contracts';
-
-/** Error surfaced when an HTTP-mode caller invokes an operation that is not migrated yet. */
-export class HttpTransportError extends Error {
-  readonly code = 'NOT_MIGRATED';
-
-  constructor(operation: string) {
-    super(`HTTP transport: "${operation}" is not implemented yet. Switch VITE_API_MODE=mock to use the prototype mock.`);
-    this.name = 'HttpTransportError';
-  }
-}
 
 /** Error parsed from an RFC 9457 problem+json response. Backend errors are never hidden. */
 export class HttpApiError extends Error {
@@ -147,18 +97,39 @@ function notifyUnauthorized(): void {
   }
 }
 
-/** Human-readable error summary including the backend problem code and request id. */
+/**
+ * Human-readable error sentence for a creator (COPY-001, COPY-002). The backend problem code and
+ * request id are deliberately left out — they live in `errorSupportDetails` behind a disclosure.
+ */
 export function describeHttpError(error: unknown): string {
   if (error instanceof HttpApiError) {
-    const details = [error.code, error.requestId ? `request ${error.requestId}` : null]
-      .filter(Boolean)
-      .join(' · ');
-    return details ? `${error.message} (${details})` : error.message;
+    return error.message;
+  }
+  if (error instanceof TypeError) {
+    // fetch() rejects with a TypeError when the request never reached the studio (offline, 5xx proxy).
+    return "We couldn't reach the studio. Check your connection and try again.";
   }
   if (error instanceof Error) {
     return error.message;
   }
-  return 'Unexpected error';
+  return 'Something went wrong. Please try again.';
+}
+
+/** Backend code + request id for support follow-up; never rendered as the banner sentence. */
+export function errorSupportDetails(error: unknown): string | null {
+  if (error instanceof HttpApiError) {
+    const parts = [
+      error.code === 'HTTP_ERROR' ? `HTTP ${error.status}` : error.code,
+      error.requestId ? `request ${error.requestId}` : null,
+    ].filter(Boolean);
+    return parts.length ? parts.join(' · ') : null;
+  }
+  return null;
+}
+
+/** Banner payload: the plain sentence plus the optional details shown behind "Details for support". */
+export function toErrorBanner(error: unknown): { message: string; details: string | null } {
+  return { message: describeHttpError(error), details: errorSupportDetails(error) };
 }
 
 function readCookie(name: string): string | null {
@@ -203,37 +174,52 @@ export class YippiloHttpClient {
     return this.request<UserDto>('/api/v1/auth/register', { method: 'POST', body });
   }
 
-  me(): Promise<UserDto> {
-    return this.request<UserDto>('/api/v1/users/me');
-  }
-
   updateProfile(patch: UpdateProfileRequest): Promise<UserDto> {
     return this.request<UserDto>('/api/v1/users/me', { method: 'PUT', body: patch });
   }
 
-  listWorkspaces(page = 0, size = 50): Promise<PageResponse<WorkspaceDto>> {
-    return this.request<PageResponse<WorkspaceDto>>(`/api/v1/workspaces?page=${page}&size=${size}`);
+  /** Permanently deletes the account (password + "DELETE" confirmation) and all its content. */
+  deleteAccount(body: DeleteAccountRequest): Promise<void> {
+    return this.request<void>('/api/v1/users/me', { method: 'DELETE', body });
   }
 
-  getWorkspace(id: string): Promise<WorkspaceDto> {
-    return this.request<WorkspaceDto>(`/api/v1/workspaces/${id}`);
+  /** Video Library: generated + published videos with targets, failures and retry affordances. */
+  videoLibrary(params: { status?: string; platform?: string; limit?: number } = {}): Promise<VideoLibraryItemDto[]> {
+    const query = new URLSearchParams();
+    if (params.status) query.set('status', params.status);
+    if (params.platform) query.set('platform', params.platform);
+    if (params.limit) query.set('limit', String(params.limit));
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return this.request<VideoLibraryItemDto[]>(`/api/v1/videos/library${suffix}`);
   }
 
-  createWorkspace(body: CreateWorkspaceRequest): Promise<WorkspaceDto> {
-    return this.request<WorkspaceDto>('/api/v1/workspaces', { method: 'POST', body });
+  /** Publishes a rendered video immediately to the selected accounts with generated copy. */
+  publishNow(videoId: string, socialAccountIds: string[]): Promise<PublishNowTargetDto[]> {
+    const body: PublishNowRequest = { socialAccountIds };
+    return this.request<PublishNowTargetDto[]>(`/api/v1/videos/${videoId}/publish-now`, {
+      method: 'POST',
+      body,
+    });
   }
 
-  updateWorkspace(id: string, patch: UpdateWorkspaceRequest): Promise<WorkspaceDto> {
-    return this.request<WorkspaceDto>(`/api/v1/workspaces/${id}`, { method: 'PUT', body: patch });
+  /** Admin Usage Dashboard (ADMIN only): platform-wide usage, spend and ROI for a time range. */
+  adminUsageOverview(
+    params: { range?: string; from?: string; to?: string; bucket?: string } = {},
+  ): Promise<AdminUsageOverviewDto> {
+    const query = new URLSearchParams();
+    if (params.range) query.set('range', params.range);
+    if (params.from) query.set('from', params.from);
+    if (params.to) query.set('to', params.to);
+    if (params.bucket) query.set('bucket', params.bucket);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return this.request<AdminUsageOverviewDto>(`/api/v1/admin/usage/overview${suffix}`);
   }
 
-  listMembers(workspaceId: string): Promise<WorkspaceMemberDto[]> {
-    return this.request<WorkspaceMemberDto[]>(`/api/v1/workspaces/${workspaceId}/members`);
-  }
 
-  listProjects(workspaceId: string): Promise<ProjectDto[]> {
-    return this.request<ProjectDto[]>(`/api/v1/workspaces/${workspaceId}/projects`);
-  }
+
+
+
+
 
   /* ---------------- Phase 3: AI provider hub ---------------- */
 
@@ -324,18 +310,43 @@ export class YippiloHttpClient {
     return this.request<BudgetDto[]>('/api/v1/billing/budgets');
   }
 
-  /* ---------------- Phase 4: content studio ---------------- */
+  /* ---------------- Guided journey, series ---------------- */
 
-  listNiches(): Promise<NicheDto[]> {
-    return this.request<NicheDto[]>('/api/v1/niches');
+  /** Predefined presets for the guided create-a-video journey (niches, voices, music, styles…). */
+  journeyOptions(): Promise<JourneyOptionsDto> {
+    return this.request<JourneyOptionsDto>('/api/v1/journey/options');
   }
 
-  createNiche(body: NicheRequest): Promise<NicheDto> {
-    return this.request<NicheDto>('/api/v1/niches', { method: 'POST', body });
+  /**
+   * Provider-generated voice sample for the guided journey: the studio voice's real provider voice
+   * id speaking the chosen language. The response is audio (`audio/*`), not JSON, so it is read as
+   * a Blob for direct playback.
+   */
+  async previewJourneyVoice(voiceId: string, language: string): Promise<Blob> {
+    const headers: Record<string, string> = {
+      Accept: 'audio/*',
+      'Content-Type': 'application/json',
+    };
+    let token = readCookie(CSRF_COOKIE);
+    if (!token) {
+      await this.fetchCsrfToken();
+      token = readCookie(CSRF_COOKIE);
+    }
+    if (token) headers[CSRF_HEADER] = token;
+    const response = await fetch(
+      `${this.baseUrl}/api/v1/journey/voices/${encodeURIComponent(voiceId)}/preview`,
+      { method: 'POST', headers, body: JSON.stringify({ language }), credentials: 'include' },
+    );
+    if (!response.ok) {
+      const error = await toApiError(response);
+      if (error.status === 401) notifyUnauthorized();
+      throw error;
+    }
+    return response.blob();
   }
 
-  listSeries(): Promise<SeriesDto[]> {
-    return this.request<SeriesDto[]>('/api/v1/series');
+  listSeries(mode: 'SERIES' | 'ONE_TIME' | 'ALL' = 'SERIES'): Promise<SeriesDto[]> {
+    return this.request<SeriesDto[]>(`/api/v1/series?mode=${mode}`);
   }
 
   createSeries(body: CreateSeriesRequest): Promise<SeriesDto> {
@@ -350,116 +361,7 @@ export class YippiloHttpClient {
     return this.request<void>(`/api/v1/series/${id}`, { method: 'DELETE' });
   }
 
-  listTopics(seriesId: string): Promise<TopicDto[]> {
-    return this.request<TopicDto[]>(`/api/v1/topics?seriesId=${encodeURIComponent(seriesId)}`);
-  }
-
-  generateTopics(body: GenerateTopicsRequest): Promise<JobDto> {
-    return this.request<JobDto>('/api/v1/topics/generate', { method: 'POST', body });
-  }
-
-  selectTopic(id: string): Promise<TopicDto> {
-    return this.request<TopicDto>(`/api/v1/topics/${id}/select`, { method: 'POST' });
-  }
-
-  listScripts(seriesId?: string): Promise<ScriptDto[]> {
-    const query = seriesId ? `?seriesId=${encodeURIComponent(seriesId)}` : '';
-    return this.request<ScriptDto[]>(`/api/v1/scripts${query}`);
-  }
-
-  generateScript(body: GenerateScriptRequest): Promise<JobDto> {
-    return this.request<JobDto>('/api/v1/scripts/generate', { method: 'POST', body });
-  }
-
-  getScript(id: string): Promise<ScriptDto> {
-    return this.request<ScriptDto>(`/api/v1/scripts/${id}`);
-  }
-
-  updateScript(id: string, body: UpdateScriptRequest): Promise<ScriptDto> {
-    return this.request<ScriptDto>(`/api/v1/scripts/${id}`, { method: 'PUT', body });
-  }
-
-  listScriptVersions(id: string): Promise<ScriptVersionDto[]> {
-    return this.request<ScriptVersionDto[]>(`/api/v1/scripts/${id}/versions`);
-  }
-
-  saveScriptVersion(id: string, body: SaveVersionRequest): Promise<ScriptVersionDto> {
-    return this.request<ScriptVersionDto>(`/api/v1/scripts/${id}/versions`, {
-      method: 'POST',
-      body,
-    });
-  }
-
-  rewriteScript(id: string): Promise<ScriptDto> {
-    return this.request<ScriptDto>(`/api/v1/scripts/${id}/rewrite`, { method: 'POST' });
-  }
-
-  generateScriptHook(id: string): Promise<HookResponse> {
-    return this.request<HookResponse>(`/api/v1/scripts/${id}/hook`, { method: 'POST' });
-  }
-
-  approveScript(id: string): Promise<ScriptDto> {
-    return this.request<ScriptDto>(`/api/v1/scripts/${id}/approve`, { method: 'POST' });
-  }
-
-  rejectScript(id: string): Promise<ScriptDto> {
-    return this.request<ScriptDto>(`/api/v1/scripts/${id}/reject`, { method: 'POST' });
-  }
-
-  generateScriptMetadata(id: string): Promise<PlatformMetadataDto> {
-    return this.request<PlatformMetadataDto>(`/api/v1/scripts/${id}/metadata`, {
-      method: 'POST',
-    });
-  }
-
-  listPromptTemplates(): Promise<PromptTemplateDto[]> {
-    return this.request<PromptTemplateDto[]>('/api/v1/prompt-templates');
-  }
-
-  createPromptTemplate(body: PromptTemplateRequest): Promise<PromptTemplateDto> {
-    return this.request<PromptTemplateDto>('/api/v1/prompt-templates', { method: 'POST', body });
-  }
-
-  getJob(id: string): Promise<JobDto> {
-    return this.request<JobDto>(`/api/v1/jobs/${id}`);
-  }
-
-  listJobs(params: { status?: string; type?: string; page?: number; size?: number } = {}): Promise<JobPageDto> {
-    const query = new URLSearchParams();
-    if (params.status) query.set('status', params.status);
-    if (params.type) query.set('type', params.type);
-    if (params.page !== undefined) query.set('page', String(params.page));
-    if (params.size !== undefined) query.set('size', String(params.size));
-    const suffix = query.toString() ? `?${query.toString()}` : '';
-    return this.request<JobPageDto>(`/api/v1/jobs${suffix}`);
-  }
-
-  /* ---------------- Phase 5: media library ---------------- */
-
-  listMedia(
-    params: {
-      kind?: string;
-      seriesId?: string;
-      scriptId?: string;
-      q?: string;
-      page?: number;
-      size?: number;
-    } = {},
-  ): Promise<MediaAssetPageDto> {
-    const query = new URLSearchParams();
-    if (params.kind) query.set('kind', params.kind);
-    if (params.seriesId) query.set('seriesId', params.seriesId);
-    if (params.scriptId) query.set('scriptId', params.scriptId);
-    if (params.q) query.set('q', params.q);
-    if (params.page !== undefined) query.set('page', String(params.page));
-    if (params.size !== undefined) query.set('size', String(params.size));
-    const suffix = query.toString() ? `?${query.toString()}` : '';
-    return this.request<MediaAssetPageDto>(`/api/v1/media${suffix}`);
-  }
-
-  getMedia(id: string): Promise<MediaAssetDto> {
-    return this.request<MediaAssetDto>(`/api/v1/media/${id}`);
-  }
+  /* ---------------- Media uploads ---------------- */
 
   uploadMedia(input: UploadMediaInput): Promise<MediaAssetDto> {
     const form = new FormData();
@@ -471,83 +373,19 @@ export class YippiloHttpClient {
     return this.request<MediaAssetDto>('/api/v1/media/upload', { method: 'POST', formData: form });
   }
 
-  deleteMedia(id: string): Promise<void> {
-    return this.request<void>(`/api/v1/media/${id}`, { method: 'DELETE' });
-  }
-
-  listMediaVersions(id: string): Promise<MediaVersionDto[]> {
-    return this.request<MediaVersionDto[]>(`/api/v1/media/${id}/versions`);
-  }
-
-  generateImage(body: GenerateImageRequest): Promise<JobDto> {
-    return this.request<JobDto>('/api/v1/media/images/generate', { method: 'POST', body });
-  }
-
-  generateVideoClip(body: GenerateVideoClipRequest): Promise<JobDto> {
-    return this.request<JobDto>('/api/v1/media/video-clips/generate', { method: 'POST', body });
-  }
-
-  generateAudio(body: GenerateAudioRequest): Promise<JobDto> {
-    return this.request<JobDto>('/api/v1/media/audio/generate', { method: 'POST', body });
-  }
-
-  regenerateMedia(id: string, body: RegenerateMediaRequest = {}): Promise<JobDto> {
-    return this.request<JobDto>(`/api/v1/media/${id}/regenerate`, { method: 'POST', body });
-  }
-
   /** Same-origin URL that answers with a 302 to a short-lived signed object URL. */
   mediaDownloadUrl(id: string): string {
     return `${this.baseUrl}/api/v1/media/${id}/download`;
   }
 
-  /* ---------------- Phase 6: video projects ---------------- */
-
-  listVideos(): Promise<VideoProjectDto[]> {
-    return this.request<VideoProjectDto[]>('/api/v1/videos');
-  }
+  /* ---------------- Video library ---------------- */
 
   getVideo(id: string): Promise<VideoProjectDto> {
     return this.request<VideoProjectDto>(`/api/v1/videos/${id}`);
   }
 
-  createVideo(body: CreateVideoRequest): Promise<VideoProjectDto> {
-    return this.request<VideoProjectDto>('/api/v1/videos', { method: 'POST', body });
-  }
-
-  updateVideo(id: string, patch: UpdateVideoRequest): Promise<VideoProjectDto> {
-    return this.request<VideoProjectDto>(`/api/v1/videos/${id}`, { method: 'PUT', body: patch });
-  }
-
   deleteVideo(id: string): Promise<void> {
     return this.request<void>(`/api/v1/videos/${id}`, { method: 'DELETE' });
-  }
-
-  updateVideoManifest(id: string, body: SceneManifestRequest): Promise<VideoProjectDto> {
-    return this.request<VideoProjectDto>(`/api/v1/videos/${id}/manifest`, { method: 'PUT', body });
-  }
-
-  addVideoScene(id: string, body: AddSceneRequest): Promise<VideoProjectDto> {
-    return this.request<VideoProjectDto>(`/api/v1/videos/${id}/scenes`, { method: 'POST', body });
-  }
-
-  reorderVideoScenes(id: string, body: ReorderScenesRequest): Promise<VideoProjectDto> {
-    return this.request<VideoProjectDto>(`/api/v1/videos/${id}/scenes/reorder`, {
-      method: 'POST',
-      body,
-    });
-  }
-
-  updateVideoScene(id: string, sceneId: string, patch: UpdateSceneRequest): Promise<VideoProjectDto> {
-    return this.request<VideoProjectDto>(`/api/v1/videos/${id}/scenes/${sceneId}`, {
-      method: 'PATCH',
-      body: patch,
-    });
-  }
-
-  deleteVideoScene(id: string, sceneId: string): Promise<VideoProjectDto> {
-    return this.request<VideoProjectDto>(`/api/v1/videos/${id}/scenes/${sceneId}`, {
-      method: 'DELETE',
-    });
   }
 
   renderVideo(id: string, body: RenderVideoRequest = {}): Promise<JobDto> {
@@ -565,15 +403,7 @@ export class YippiloHttpClient {
     return `${this.baseUrl}/api/v1/videos/${id}/preview`;
   }
 
-  videoDownloadUrl(id: string): string {
-    return `${this.baseUrl}/api/v1/videos/${id}/download`;
-  }
-
-  videoThumbnailUrl(id: string): string {
-    return `${this.baseUrl}/api/v1/videos/${id}/thumbnail`;
-  }
-
-  /* ---------------- Phase 7: social accounts + publishing ---------------- */
+  /* ---------------- Social accounts, OAuth apps, media delivery ---------------- */
 
   listSocialAccounts(): Promise<SocialAccountDto[]> {
     return this.request<SocialAccountDto[]>('/api/v1/social/accounts');
@@ -638,65 +468,13 @@ export class YippiloHttpClient {
     });
   }
 
-  listPublishingJobs(params: { status?: string; page?: number; size?: number } = {}): Promise<PublishingJobPageDto> {
-    const query = new URLSearchParams();
-    if (params.status) query.set('status', params.status);
-    if (params.page !== undefined) query.set('page', String(params.page));
-    if (params.size !== undefined) query.set('size', String(params.size));
-    const suffix = query.toString();
-    return this.request<PublishingJobPageDto>(
-      `/api/v1/publishing/jobs${suffix ? `?${suffix}` : ''}`,
-    );
-  }
-
-  createPublishingJob(body: CreatePublishingJobRequest): Promise<PublishingJobDto> {
-    return this.request<PublishingJobDto>('/api/v1/publishing/jobs', { method: 'POST', body });
-  }
-
-  getPublishingJob(id: string): Promise<PublishingJobDetailDto> {
-    return this.request<PublishingJobDetailDto>(`/api/v1/publishing/jobs/${id}`);
-  }
-
-  approvePublishingJob(id: string): Promise<PublishingJobDto> {
-    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/approve`, {
-      method: 'POST',
-    });
-  }
-
-  rejectPublishingJob(id: string): Promise<PublishingJobDto> {
-    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/reject`, {
-      method: 'POST',
-    });
-  }
-
-  cancelPublishingJob(id: string): Promise<PublishingJobDto> {
-    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/cancel`, {
-      method: 'POST',
-    });
-  }
-
   retryPublishingJob(id: string): Promise<PublishingJobDto> {
     return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/retry`, {
       method: 'POST',
     });
   }
 
-  /** Runs a due scheduled job immediately (the scheduler entry point; used for operator actions). */
-  runPublishingJob(id: string): Promise<PublishingJobDto> {
-    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/run`, { method: 'POST' });
-  }
-
-  reschedulePublishingJob(
-    id: string,
-    body: ReschedulePublishingRequest,
-  ): Promise<PublishingJobDto> {
-    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/reschedule`, {
-      method: 'POST',
-      body,
-    });
-  }
-
-  /* ---------------- Phase 8: automation, runs and notifications ---------------- */
+  /* ---------------- Automation ---------------- */
 
   listAutomationConfigs(): Promise<AutomationConfigDto[]> {
     return this.request<AutomationConfigDto[]>('/api/v1/automation/configurations');
@@ -707,20 +485,6 @@ export class YippiloHttpClient {
       method: 'POST',
       body,
     });
-  }
-
-  updateAutomationConfig(
-    id: string,
-    body: AutomationConfigRequest,
-  ): Promise<AutomationConfigDto> {
-    return this.request<AutomationConfigDto>(`/api/v1/automation/configurations/${id}`, {
-      method: 'PUT',
-      body,
-    });
-  }
-
-  deleteAutomationConfig(id: string): Promise<void> {
-    return this.request<void>(`/api/v1/automation/configurations/${id}`, { method: 'DELETE' });
   }
 
   pauseAutomation(id: string, reason?: string): Promise<AutomationConfigDto> {
@@ -740,75 +504,7 @@ export class YippiloHttpClient {
     return this.request<AutomationRunDto>(`/api/v1/automation/${id}/run`, { method: 'POST' });
   }
 
-  listAutomationRuns(seriesId?: string): Promise<AutomationRunDto[]> {
-    const suffix = seriesId ? `?seriesId=${encodeURIComponent(seriesId)}` : '';
-    return this.request<AutomationRunDto[]>(`/api/v1/automation/runs${suffix}`);
-  }
-
-  listNotifications(unreadOnly = false): Promise<NotificationDto[]> {
-    const suffix = unreadOnly ? '?unreadOnly=true' : '';
-    return this.request<NotificationDto[]>(`/api/v1/notifications${suffix}`);
-  }
-
-  markAllNotificationsRead(): Promise<void> {
-    return this.request<void>('/api/v1/notifications/read-all', { method: 'POST' });
-  }
-
-  /* ---------------- Phase 9: billing, usage, dashboard, analytics, settings ---------------- */
-
-  usageRecords(page = 0, size = 50): Promise<UsageRecordPageDto> {
-    return this.request<UsageRecordPageDto>(
-      `/api/v1/usage/transactions?page=${page}&size=${size}`,
-    );
-  }
-
-  /** Same-origin download URL for the usage export (CSV or JSON). */
-  usageExportUrl(format: 'csv' | 'json' = 'csv'): string {
-    return `${this.baseUrl}/api/v1/usage/export?format=${format}`;
-  }
-
-  billingAccounts(): Promise<BillingAccountDto[]> {
-    return this.request<BillingAccountDto[]>('/api/v1/billing/accounts');
-  }
-
-  billingCredits(): Promise<CreditBalanceDto> {
-    return this.request<CreditBalanceDto>('/api/v1/billing/credits');
-  }
-
-  billingTransactions(
-    params: { ledger?: string; page?: number; size?: number } = {},
-  ): Promise<CreditTransactionPageDto> {
-    const query = new URLSearchParams();
-    if (params.ledger) query.set('ledger', params.ledger);
-    if (params.page !== undefined) query.set('page', String(params.page));
-    if (params.size !== undefined) query.set('size', String(params.size));
-    const suffix = query.toString();
-    return this.request<CreditTransactionPageDto>(
-      `/api/v1/billing/transactions${suffix ? `?${suffix}` : ''}`,
-    );
-  }
-
-  billingReconciliation(): Promise<ReconciliationEntryDto[]> {
-    return this.request<ReconciliationEntryDto[]>('/api/v1/billing/reconciliation');
-  }
-
-  dashboardSummary(): Promise<DashboardSummaryDto> {
-    return this.request<DashboardSummaryDto>('/api/v1/dashboard/summary');
-  }
-
-  activityFeed(): Promise<ActivityEventDto[]> {
-    return this.request<ActivityEventDto[]>('/api/v1/activity');
-  }
-
-  analyticsOverview(): Promise<AnalyticsOverviewDto> {
-    return this.request<AnalyticsOverviewDto>('/api/v1/analytics/overview');
-  }
-
-  syncAnalytics(): Promise<AnalyticsOverviewDto> {
-    return this.request<AnalyticsOverviewDto>('/api/v1/analytics/engagement/sync', {
-      method: 'POST',
-    });
-  }
+  /* ---------------- Runtime settings ---------------- */
 
   systemSettings(): Promise<SystemSettingsDto> {
     return this.request<SystemSettingsDto>('/api/v1/settings');
@@ -826,32 +522,12 @@ export class YippiloHttpClient {
     return this.request<void>('/api/v1/settings/reset', { method: 'POST' });
   }
 
-  exportWorkspace(id: string): Promise<Record<string, unknown>> {
-    return this.request<Record<string, unknown>>(`/api/v1/workspaces/${id}/export`, {
-      method: 'POST',
-    });
-  }
 
-  deleteWorkspace(id: string, confirmName: string): Promise<void> {
-    return this.request<void>(
-      `/api/v1/workspaces/${id}?confirmName=${encodeURIComponent(confirmName)}`,
-      { method: 'DELETE' },
-    );
-  }
 
-  /** Explicit failure for operations that have not been migrated to the HTTP transport yet. */
-  notMigrated(operation: string): never {
-    throw new HttpTransportError(operation);
-  }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const method = options.method ?? 'GET';
     const headers: Record<string, string> = { Accept: 'application/json' };
-    const workspaceId = readStoredWorkspaceId();
-    if (workspaceId) {
-      // The backend verifies membership for this workspace; it never trusts a client field alone.
-      headers['X-Workspace-Id'] = workspaceId;
-    }
     let body: BodyInit | undefined;
     if (options.formData !== undefined) {
       // Multipart upload: never set Content-Type so the browser adds the boundary.
@@ -902,6 +578,22 @@ export class YippiloHttpClient {
   }
 }
 
+/**
+ * Banner sentence for a problem response. Validation failures carry the offending fields
+ * ("name: size must be between 0 and 160"), and they belong in the sentence so the creator knows
+ * what to fix instead of guessing.
+ */
+export function problemMessage(problem: Partial<ProblemDetails> | null): string {
+  const detail =
+    problem?.detail ??
+    problem?.title ??
+    'The studio answered with an unexpected error. Please try again in a moment.';
+  const fieldErrors = (problem?.errors ?? [])
+    .map((entry) => entry?.trim())
+    .filter((entry): entry is string => !!entry);
+  return fieldErrors.length ? `${detail} ${fieldErrors.join('; ')}` : detail;
+}
+
 async function toApiError(response: Response): Promise<HttpApiError> {
   let problem: Partial<ProblemDetails> | null = null;
   try {
@@ -916,9 +608,6 @@ async function toApiError(response: Response): Promise<HttpApiError> {
     code: problem?.code,
     requestId: problem?.requestId,
     errors: problem?.errors,
-    message:
-      problem?.detail ??
-      problem?.title ??
-      `Backend request failed with HTTP ${response.status}`,
+    message: problemMessage(problem),
   });
 }

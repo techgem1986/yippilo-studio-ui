@@ -12,7 +12,6 @@ export async function configureStubModelRoute(
 }> {
   return page.evaluate(async (baseUrl) => {
     type ApiResult = { status: number; body: unknown };
-    const workspaceId = window.localStorage.getItem('yippilo-studio-ui.activeWorkspaceId');
     const call = async (path: string, method: string, body?: unknown): Promise<ApiResult> => {
       await fetch('/api/v1/auth/session', { credentials: 'include' });
       const xsrf = document.cookie
@@ -23,7 +22,6 @@ export async function configureStubModelRoute(
         'Content-Type': 'application/json',
         'X-XSRF-TOKEN': decodeURIComponent(xsrf ?? ''),
       };
-      if (workspaceId) headers['X-Workspace-Id'] = workspaceId;
       const response = await fetch(path, {
         method,
         credentials: 'include',

@@ -1,7 +1,7 @@
 /**
- * Transport DTOs matching yippilo-studio-service/yippilo-studio-api/src/main/resources/openapi/
- * yippilo-studio-api.yaml. These types describe the reviewed /api/v1 contract for the HTTP
- * transport; the prototype mock client continues to use the richer UI `Database` model.
+ * Transport DTOs matching `yippilo-studio-service/yippilo-studio-api/src/main/resources/openapi/
+ * yippilo-studio-api.yaml`. Only the endpoints the creator and admin screens call are modelled
+ * here, so every type in this file is reachable from `src/api/http-client.ts`.
  */
 
 export interface ProblemDetails {
@@ -39,61 +39,14 @@ export interface UserDto {
 export interface SessionResponse {
   authenticated: boolean;
   user?: UserDto | null;
-  activeWorkspaceId?: string | null;
   csrfToken?: string | null;
   sessionExpiresAt?: string | null;
-}
-
-export interface WorkspaceDto {
-  id: string;
-  name: string;
-  workspaceType: 'LOCAL' | 'TEAM';
-  ownerId: string;
-  timezone: string;
-  currency: string;
-  role?: 'ADMIN' | 'MEMBER';
-  createdAt: string;
-}
-
-export interface CreateWorkspaceRequest {
-  name: string;
-  workspaceType?: 'LOCAL' | 'TEAM';
-  timezone?: string;
-  currency?: string;
-}
-
-export interface UpdateWorkspaceRequest {
-  name?: string;
-  timezone?: string;
-  currency?: string;
 }
 
 export interface UpdateProfileRequest {
   displayName?: string;
   email?: string;
   preferences?: Record<string, unknown>;
-}
-
-export interface WorkspaceMemberDto {
-  userId: string;
-  email: string;
-  displayName: string;
-  role: 'ADMIN' | 'MEMBER';
-  status: string;
-}
-
-export interface ProjectDto {
-  id: string;
-  workspaceId: string;
-  name: string;
-  createdAt: string;
-}
-
-export interface PageResponse<T> {
-  items: T[];
-  page: number;
-  size: number;
-  totalElements: number;
 }
 
 export interface LoginRequest {
@@ -264,15 +217,16 @@ export type ApprovalModeDto =
 
 export type AspectRatioDto = '9:16' | '16:9' | '1:1';
 
-export interface NicheDto {
-  id: string;
-  name: string;
-  description?: string | null;
-}
-
-export interface NicheRequest {
-  name: string;
-  description?: string;
+/** GET /api/v1/journey/options — predefined presets for the guided create-a-video journey. */
+export interface JourneyOptionsDto {
+  niches: { id: string; name: string; description: string; tone: string; audience: string }[];
+  languages: { code: string; label: string; flag: string; speech: string }[];
+  voices: { id: string; name: string; gender: 'Male' | 'Female'; style: string }[];
+  musicPresets: { id: string; name: string; description: string }[];
+  artStyles: { id: string; name: string; promptHint: string; previewUrl?: string }[];
+  captionStyles: { id: string; name: string; wordByWord: boolean }[];
+  visualEffects: { id: string; name: string; description: string }[];
+  durations: { id: string; label: string; targetSeconds: number }[];
 }
 
 export interface SeriesScheduleDto {
@@ -287,9 +241,12 @@ export interface SeriesBudgetDto {
   currency: string;
 }
 
+export type SeriesModeDto = 'SERIES' | 'ONE_TIME';
+
 export interface SeriesDto {
   id: string;
-  workspaceId: string;
+  userId: string;
+  mode: SeriesModeDto;
   projectId: string;
   name: string;
   nicheId?: string | null;
@@ -301,16 +258,22 @@ export interface SeriesDto {
   aspectRatio: AspectRatioDto;
   visualStyle: string;
   narrationVoice: string;
+  backgroundMusic?: string[];
+  captionStyle?: string;
+  visualEffects?: string[];
   automationEnabled: boolean;
   approvalMode: ApprovalModeDto;
   schedule: SeriesScheduleDto;
   budget: SeriesBudgetDto;
+  brandingEnabled?: boolean;
+  brandName?: string;
+  brandLogoAssetId?: string;
   createdAt: string;
 }
 
 export interface CreateSeriesRequest {
-  projectId: string;
-  name: string;
+  name?: string;
+  mode?: SeriesModeDto;
   nicheName: string;
   language: string;
   tone: string;
@@ -319,9 +282,15 @@ export interface CreateSeriesRequest {
   aspectRatio: AspectRatioDto;
   visualStyle: string;
   narrationVoice?: string;
+  backgroundMusic?: string[];
+  captionStyle?: string;
+  visualEffects?: string[];
   approvalMode: ApprovalModeDto;
   schedule?: SeriesScheduleDto;
   budget?: SeriesBudgetDto;
+  brandingEnabled?: boolean;
+  brandName?: string;
+  brandLogoAssetId?: string;
 }
 
 export interface UpdateSeriesRequest {
@@ -333,109 +302,16 @@ export interface UpdateSeriesRequest {
   aspectRatio?: AspectRatioDto;
   visualStyle?: string;
   narrationVoice?: string;
+  backgroundMusic?: string[];
+  captionStyle?: string;
+  visualEffects?: string[];
   automationEnabled?: boolean;
   approvalMode?: ApprovalModeDto;
   schedule?: SeriesScheduleDto;
   budget?: SeriesBudgetDto;
-}
-
-export interface TopicDto {
-  id: string;
-  seriesId: string;
-  workspaceId: string;
-  title: string;
-  angle: string;
-  score: number;
-  status: 'IDEA' | 'SELECTED' | 'USED';
-  createdAt: string;
-}
-
-export interface GenerateTopicsRequest {
-  seriesId: string;
-  count?: number;
-  idempotencyKey?: string;
-}
-
-export interface SceneBreakdownDto {
-  id: string;
-  index: number;
-  narration: string;
-  visualPrompt: string;
-  durationSeconds: number;
-}
-
-export interface ScriptVersionDto {
-  id: string;
-  version: number;
-  note: string;
-  wordCount: number;
-  estimatedDurationSeconds: number;
-  body: string;
-  createdAt: string;
-}
-
-export interface ScriptDto {
-  id: string;
-  workspaceId: string;
-  seriesId: string;
-  topicId: string;
-  title: string;
-  body: string;
-  version: number;
-  status: 'DRAFT' | 'APPROVED' | 'REJECTED';
-  wordCount: number;
-  estimatedDurationSeconds: number;
-  scenes: SceneBreakdownDto[];
-  versions: ScriptVersionDto[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface GenerateScriptRequest {
-  topicId: string;
-  idempotencyKey?: string;
-}
-
-export interface UpdateScriptRequest {
-  body: string;
-}
-
-export interface SaveVersionRequest {
-  note: string;
-}
-
-export interface HookResponse {
-  hook: string;
-}
-
-export interface PlatformMetadataDto {
-  scriptId: string;
-  youtube: Record<string, unknown>;
-  facebook: Record<string, unknown>;
-  instagram: Record<string, unknown>;
-}
-
-export interface PromptTemplateVersionDto {
-  id: string;
-  version: number;
-  content: string;
-  createdBy?: string | null;
-  createdAt: string;
-}
-
-export interface PromptTemplateDto {
-  id: string;
-  templateKey: string;
-  kind: 'TOPIC' | 'SCRIPT' | 'REWRITE' | 'HOOK' | 'METADATA';
-  activeVersion: number;
-  content: string;
-  versions: PromptTemplateVersionDto[];
-}
-
-export interface PromptTemplateRequest {
-  templateKey: string;
-  kind: string;
-  content: string;
+  brandingEnabled?: boolean;
+  brandName?: string;
+  brandLogoAssetId?: string;
 }
 
 export interface JobDto {
@@ -450,13 +326,6 @@ export interface JobDto {
   attempts: number;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface JobPageDto {
-  items: JobDto[];
-  page: number;
-  size: number;
-  totalElements: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -492,76 +361,12 @@ export interface MediaAssetDto {
   updatedAt: string;
 }
 
-export interface MediaAssetPageDto {
-  items: MediaAssetDto[];
-  page: number;
-  size: number;
-  totalElements: number;
-}
-
-export interface MediaVersionDto {
-  id: string;
-  assetId: string;
-  version: number;
-  objectKey: string;
-  contentType: string;
-  sizeBytes: number;
-  checksumSha256: string;
-  provenance: string;
-  licensing?: string | null;
-  attribution?: string | null;
-  metadata: Record<string, unknown>;
-  createdAt: string;
-}
-
 export interface UploadMediaInput {
   file: File;
   label?: string;
   license?: string;
   attribution?: string;
   kind?: MediaKindDto;
-}
-
-export interface GenerateImageRequest {
-  prompt?: string;
-  seriesId?: string;
-  scriptId?: string;
-  sceneId?: string;
-  style?: string;
-  width?: number;
-  height?: number;
-  idempotencyKey?: string;
-}
-
-export interface GenerateVideoClipRequest {
-  prompt?: string;
-  seriesId?: string;
-  scriptId?: string;
-  sceneId?: string;
-  durationSeconds?: number;
-  style?: string;
-  idempotencyKey?: string;
-}
-
-export type AudioKindDto = 'AUDIO' | 'MUSIC' | 'SUBTITLE';
-
-export interface GenerateAudioRequest {
-  kind: AudioKindDto;
-  text?: string;
-  prompt?: string;
-  voice?: string;
-  language?: string;
-  durationSeconds?: number;
-  style?: string;
-  assetId?: string;
-  seriesId?: string;
-  scriptId?: string;
-  sceneId?: string;
-  idempotencyKey?: string;
-}
-
-export interface RegenerateMediaRequest {
-  idempotencyKey?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -616,6 +421,20 @@ export interface RenderRecordDto {
   startedAt?: string | null;
   finishedAt?: string | null;
   createdAt: string;
+  /** Publish quality gate report (FR-VID-015): `publishable` plus `findings` with code/blocking/detail. */
+  qualityReport?: QualityReportDto | Record<string, unknown>;
+}
+
+/** One publish quality gate finding stored on a render. */
+export interface QualityFindingDto {
+  code: string;
+  blocking: boolean;
+  detail: string;
+}
+
+export interface QualityReportDto {
+  publishable: boolean;
+  findings: QualityFindingDto[];
 }
 
 export interface VideoProjectDto {
@@ -634,65 +453,11 @@ export interface VideoProjectDto {
   musicTrackId?: string | null;
   narrationTrackId?: string | null;
   subtitleStyle: SubtitleStyleDto;
+  /** Journey caption style id (for example karaoke); empty keeps the subtitleStyle look. */
+  captionStyle?: string;
   brandWatermark: boolean;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface CreateVideoRequest {
-  scriptId: string;
-  title?: string;
-}
-
-export interface UpdateVideoRequest {
-  title?: string;
-  aspectRatio?: AspectRatioDto;
-  resolution?: '720p' | '1080p';
-  fps?: 24 | 30;
-  subtitleStyle?: SubtitleStyleDto;
-  brandWatermark?: boolean;
-  musicTrackId?: string;
-  clearMusicTrack?: boolean;
-  narrationTrackId?: string;
-  clearNarrationTrack?: boolean;
-}
-
-export interface ManifestSceneRequest {
-  id: string;
-  durationSeconds?: number;
-  visualType?: VisualTypeDto;
-  assetId?: string;
-  motionEffect?: MotionEffectDto;
-  transition?: TransitionKindDto;
-  narration?: string;
-  subtitle?: string;
-}
-
-export interface SceneManifestRequest {
-  revision: number;
-  aspectRatio?: AspectRatioDto;
-  resolution?: '720p' | '1080p';
-  fps?: 24 | 30;
-  scenes: ManifestSceneRequest[];
-}
-
-export interface AddSceneRequest {
-  assetId: string;
-  durationSeconds?: number;
-  subtitle?: string;
-}
-
-export interface UpdateSceneRequest {
-  durationSeconds?: number;
-  assetId?: string;
-  motionEffect?: MotionEffectDto;
-  transition?: TransitionKindDto;
-  narration?: string;
-  subtitle?: string;
-}
-
-export interface ReorderScenesRequest {
-  sceneIds: string[];
 }
 
 export interface RenderVideoRequest {
@@ -720,7 +485,6 @@ export type PublishingStatusDto =
   | 'FAILED'
   | 'CANCELLED';
 export type ApprovalStatusDto = 'PENDING' | 'APPROVED' | 'REJECTED' | 'NOT_REQUIRED';
-export type PublishingPrivacyDto = 'PRIVATE' | 'UNLISTED' | 'PUBLIC';
 
 export interface SocialAccountDto {
   id: string;
@@ -811,39 +575,6 @@ export interface PublishingJobDto {
   updatedAt: string;
 }
 
-export interface PublishingAttemptDto {
-  id: string;
-  attemptNumber: number;
-  status: string;
-  externalPostId?: string | null;
-  detail?: string | null;
-  startedAt?: string | null;
-  finishedAt?: string | null;
-}
-
-export interface PublishingJobDetailDto {
-  job: PublishingJobDto;
-  attempts: PublishingAttemptDto[];
-}
-
-export interface PublishingJobPageDto {
-  items: PublishingJobDto[];
-  page: number;
-  size: number;
-  totalElements: number;
-}
-
-export interface CreatePublishingJobRequest {
-  videoProjectId: string;
-  socialAccountId: string;
-  scheduledAt: string;
-  caption?: string;
-  title?: string;
-  privacy?: PublishingPrivacyDto;
-  requireApproval?: boolean;
-  idempotencyKey?: string;
-}
-
 /* ------------------------------------------------------------------ */
 /* Phase 8 — automation, scheduling, notifications (OpenAPI Automation */
 /* + System)                                                           */
@@ -862,7 +593,6 @@ export type AutomationStageDto =
   | 'PUBLISHING'
   | 'COMPLETED';
 export type AutomationRunOutcomeDto = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
-export type NotificationLevelDto = 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
 
 export interface AutomationConfigDto {
   id: string;
@@ -875,6 +605,7 @@ export interface AutomationConfigDto {
   daysOfWeek: number[];
   timezone: string;
   destinations: SocialPlatformDto[];
+  socialAccountIds?: string[];
   autoPublish: boolean;
   scriptApproval: AutomationApprovalModeDto;
   videoApproval: AutomationApprovalModeDto;
@@ -895,6 +626,7 @@ export interface AutomationConfigRequest {
   daysOfWeek?: number[];
   timezone: string;
   destinations?: SocialPlatformDto[];
+  socialAccountIds?: string[];
   autoPublish?: boolean;
   scriptApproval?: AutomationApprovalModeDto;
   videoApproval?: AutomationApprovalModeDto;
@@ -917,129 +649,11 @@ export interface AutomationRunDto {
   finishedAt?: string | null;
 }
 
-export interface NotificationDto {
-  id: string;
-  level: NotificationLevelDto;
-  title: string;
-  body: string;
-  read: boolean;
-  createdAt: string;
-}
-
-export interface ReschedulePublishingRequest {
-  scheduledAt: string;
-}
-
 /* ------------------------------------------------------------------ */
 /* Phase 9 — billing ledger, usage, dashboard, analytics, settings     */
 /* ------------------------------------------------------------------ */
 
-export type BillingLedgerDto = 'BYOK' | 'MANAGED';
-export type CreditTransactionTypeDto = 'RESERVE' | 'DEBIT' | 'RELEASE' | 'REFUND' | 'TOPUP';
-export type ReconciliationOutcomeDto = 'RECONCILED' | 'RELEASED' | 'REFUNDED' | 'FAILED';
-export type MetricsAvailabilityDto = 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE';
 export type AiBillingModeDto = 'HYBRID' | 'BYOK_ONLY';
-
-export interface BillingAccountDto {
-  id: string;
-  workspaceId: string;
-  ledger: BillingLedgerDto;
-  currency: string;
-  balance: number;
-  createdAt: string;
-}
-
-export interface CreditPositionDto {
-  currency: string;
-  available: number;
-  reserved: number;
-}
-
-export interface CreditBalanceDto {
-  managedCredits: CreditPositionDto[];
-  gatewayConfigured: boolean;
-}
-
-export interface CreditTransactionDto {
-  id: string;
-  billingAccountId: string;
-  ledger: BillingLedgerDto;
-  transactionType: CreditTransactionTypeDto;
-  amount: number;
-  currency: string;
-  referenceId: string;
-  description: string;
-  createdAt: string;
-}
-
-export interface CreditTransactionPageDto {
-  items: CreditTransactionDto[];
-  page: number;
-  size: number;
-  totalElements: number;
-}
-
-export interface ReconciliationEntryDto {
-  id: string;
-  reservationId?: string | null;
-  referenceId: string;
-  ledger: BillingLedgerDto;
-  estimatedAmount: number;
-  actualAmount?: number | null;
-  releasedAmount: number;
-  currency: string;
-  outcome: ReconciliationOutcomeDto;
-  createdAt: string;
-}
-
-export interface UsageRecordDto {
-  id: string;
-  providerId: string;
-  modelId?: string | null;
-  task: string;
-  billingMode: BillingLedgerDto;
-  inputTokens?: number | null;
-  outputTokens?: number | null;
-  estimatedCost: number;
-  actualCost?: number | null;
-  costType: 'ACTUAL' | 'ESTIMATED';
-  currency: string;
-  createdAt: string;
-}
-
-export interface UsageRecordPageDto {
-  items: UsageRecordDto[];
-  page: number;
-  size: number;
-  totalElements: number;
-}
-
-export interface ActivityEventDto {
-  id: string;
-  at: string;
-  kind: string;
-  message: string;
-}
-
-export interface DashboardSummaryDto {
-  totalVideos: number;
-  generatedVideos: number;
-  publishedVideos: number;
-  upcomingPublishing: PublishingJobDto[];
-  providerHealth: ProviderDto[];
-  automationActive: number;
-  aiExpenditure: Record<string, unknown>;
-  recentActivity: ActivityEventDto[];
-}
-
-export interface AnalyticsOverviewDto {
-  totalViews: number;
-  totalWatchTimeMinutes: number;
-  publishSuccessRate: number;
-  audienceGrowth: Array<Record<string, unknown>>;
-  publishedPosts: Array<Record<string, unknown>>;
-  metricsAvailability: MetricsAvailabilityDto;
-}
 
 export interface SystemSettingsDto {
   encryptionKeyVersion: string;
@@ -1048,4 +662,103 @@ export interface SystemSettingsDto {
   videoRenderer: string;
   storageBucket: string;
   apiMode: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Persona redesign (V020) — account-scoped admin and library DTOs       */
+/* ------------------------------------------------------------------ */
+
+export interface AdminUsageRangeDto {
+  key: string;
+  label: string;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCost: number;
+  totalCost: number;
+  sharePercent: number;
+}
+
+export interface AdminUsageTimePointDto {
+  bucketStart: string;
+  calls: number;
+  spend: number;
+  videosCreated: number;
+  videosPublished: number;
+}
+
+export interface AdminUsageOverviewDto {
+  from: string;
+  to: string;
+  range: 'LAST_24_HOURS' | 'LAST_7_DAYS' | 'LAST_30_DAYS' | 'LAST_2_MONTHS';
+  bucket: 'HOUR' | 'DAY' | 'WEEK';
+  videosCreated: number;
+  videosPublished: number;
+  terminalPublishingJobs: number;
+  publishSuccessRate: number;
+  totalCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedSpend: number;
+  actualSpend: number;
+  totalSpend: number;
+  costBasis: 'ESTIMATED' | 'ACTUAL' | 'MIXED';
+  avgCostPerVideo: number | null;
+  avgCostPerPublishedVideo: number | null;
+  byProvider: AdminUsageRangeDto[];
+  byTask: AdminUsageRangeDto[];
+  byModel: AdminUsageRangeDto[];
+  timeseries: AdminUsageTimePointDto[];
+}
+
+export interface PublishTargetDto {
+  jobId: string;
+  platform: SocialPlatformDto;
+  socialAccountId: string;
+  accountName?: string | null;
+  status: PublishingStatusDto;
+  approvalStatus: ApprovalStatusDto;
+  failureReason?: string | null;
+  publishedAt?: string | null;
+  externalPostId?: string | null;
+  retryCount: number;
+  scheduledAt: string;
+  canRetry: boolean;
+}
+
+export interface VideoLibraryItemDto {
+  videoId: string;
+  title: string;
+  productionStatus: VideoProductionStatusDto;
+  aspectRatio: AspectRatioDto;
+  durationSeconds: number | null;
+  previewAvailable: boolean;
+  thumbnailAvailable: boolean;
+  failureReason?: string | null;
+  canRetryRender: boolean;
+  canRetryPublish: boolean;
+  createdAt: string;
+  updatedAt: string;
+  publishTargets: PublishTargetDto[];
+}
+
+export interface PublishNowRequest {
+  socialAccountIds: string[];
+}
+
+export interface PublishNowTargetDto {
+  jobId: string;
+  socialAccountId: string;
+  platform: SocialPlatformDto;
+  accountName: string;
+  status: PublishingStatusDto;
+  published: boolean;
+  detail?: string | null;
+  title: string;
+  caption: string;
+}
+
+export interface DeleteAccountRequest {
+  password: string;
+  confirm: string;
 }

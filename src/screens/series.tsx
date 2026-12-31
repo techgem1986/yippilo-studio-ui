@@ -1,222 +1,215 @@
-import { CalendarClock, Layers, Plus, Workflow } from 'lucide-react';
-import { useState } from 'react';
+import { CalendarClock, Layers, Pause, Pencil, Play, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import api from '@/api/client';
-import { SeriesWizard } from '@/components/series/series-wizard';
-import { Badge, Button, Drawer, Panel, Progress, Select, Switch, buttonClass, type Tone } from '@/components/ui';
-import { APPROVAL_MODE_LABELS, PRODUCTION_STATUS_LABELS, PRODUCTION_TONE } from '@/data/labels';
-import type { ApprovalMode, Series } from '@/data/types';
-import { DAY_NAMES } from '@/data/labels';
-import { dayShort, timeShort, usd } from '@/lib/format';
-import { useApp } from '@/store/app-context';
+import type { AutomationConfigDto, SeriesDto, SocialAccountDto } from '@/api/contracts';
+import { toErrorBanner } from '@/api/http-client';
+import { httpClient } from '@/api/transport';
+import { Badge, Button, ErrorBanner, Field, Input, Panel, Select, buttonClass } from '@/components/ui';
+import type { BannerError } from '@/components/ui';
+import { PLATFORM_META } from '@/data/platforms';
+import { dtShort } from '@/lib/format';
 
-const APPROVAL_TONE: Record<ApprovalMode, Tone> = {
-  FULLY_CONTROLLED: 'neutral',
-  AI_WITH_REVIEW: 'primary',
-  REVIEW_BEFORE_PUBLISH: 'violet',
-  FULLY_AUTOMATED: 'success',
-};
+interface EditState {
+  id: string;
+  name: string;
+  tone: string;
+  targetDurationSeconds: number;
+  visualStyle: string;
+  approvalMode: SeriesDto['approvalMode'];
+}
 
-const RUN_TONE: Record<string, Tone> = { RUNNING: 'primary', SUCCEEDED: 'success', FAILED: 'danger' };
-const RUN_LABEL: Record<string, string> = { RUNNING: 'Running', SUCCEEDED: 'Done', FAILED: 'Failed' };
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+function scheduleLabel(series: SeriesDto): string {
+  const time = series.schedule.timeOfDay;
+  if (series.schedule.frequency === 'WEEKLY' && series.schedule.daysOfWeek.length > 0) {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return `${series.schedule.daysOfWeek.map((day) => days[day - 1]).join(', ')} at ${time}`;
+  }
+  return `Every day at ${time}`;
+}
 
+/** Series (persona 1): scheduled series with edit, pause/resume and delete. */
 export function SeriesScreen() {
-  const { db, act } = useApp();
-  const [wizardOpen, setWizardOpen] = useState(false);
-  const [selected, setSelected] = useState<Series | null>(null);
+  const [series, setSeries] = useState<SeriesDto[]>([]);
+  const [configs, setConfigs] = useState<Record<string, AutomationConfigDto>>({});
+  const [accounts, setAccounts] = useState<SocialAccountDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | BannerError | null>(null);
+  const [edit, setEdit] = useState<EditState | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const [seriesList, configList, accountList] = await Promise.all([
+      httpClient.listSeries('SERIES'),
+      httpClient.listAutomationConfigs(),
+      httpClient.listSocialAccounts(),
+    ]);
+    setSeries(seriesList);
+    setConfigs(Object.fromEntries(configList.map((config) => [config.seriesId, config])));
+    setAccounts(accountList);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    // Deferred so the effect body itself never calls setState synchronously.
+    void Promise.resolve().then(() => {
+      setLoading(true);
+      return load();
+    }).then(() => active && setError(null))
+      .catch((err: unknown) => active && setError(toErrorBanner(err)))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [load]);
+
+  async function run(key: string, action: () => Promise<void>) {
+    setBusy(key);
+    setError(null);
+    try {
+      await action();
+      await load();
+    } catch (err) {
+      setError(toErrorBanner(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function startEdit(item: SeriesDto) {
+    setEdit({
+      id: item.id,
+      name: item.name,
+      tone: item.tone,
+      targetDurationSeconds: item.targetDurationSeconds,
+      visualStyle: item.visualStyle,
+      approvalMode: item.approvalMode,
+    });
+  }
+
+  function saveEdit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!edit) return;
+    void run(`save-${edit.id}`, async () => {
+      await httpClient.updateSeries(edit.id, {
+        name: edit.name.trim(),
+        tone: edit.tone.trim(),
+        targetDurationSeconds: edit.targetDurationSeconds,
+        visualStyle: edit.visualStyle.trim(),
+        approvalMode: edit.approvalMode,
+      });
+      setEdit(null);
+    });
+  }
+
+  function accountNames(config: AutomationConfigDto | undefined): string[] {
+    if (!config) return [];
+    const named = (config.socialAccountIds ?? [])
+      .map((id) => accounts.find((account) => account.id === id))
+      .filter((account): account is SocialAccountDto => Boolean(account))
+      .map((account) => `${PLATFORM_META[account.platform]?.label ?? account.platform} · ${account.accountName}`);
+    if (named.length > 0) return named;
+    return (config.destinations ?? []).map((platform) => PLATFORM_META[platform]?.label ?? platform);
+  }
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Series</h1>
-          <p className="mt-1 text-xs text-muted">A series sets the niche, language, tone, visual style, schedule and budget for the videos it makes.</p>
+          <p className="mt-1 text-xs text-muted">Scheduled series — edit, pause or delete them any time.</p>
         </div>
-        <Button variant="primary" onClick={() => setWizardOpen(true)}>
-          <Plus className="h-4 w-4" /> New series
-        </Button>
+        <Link to="/journey" className={buttonClass('primary', 'sm')}>
+          <Layers className="h-4 w-4" /> Create Video
+        </Link>
       </div>
+      {error ? <ErrorBanner error={error} /> : null}
 
-      <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {db.series.map((s) => {
-          const videos = db.videos.filter((v) => v.seriesId === s.id);
-          const scripts = db.scripts.filter((sc) => sc.seriesId === s.id);
-          const runs = db.automationRuns.filter((r) => r.seriesId === s.id);
-          return (
-            <Panel key={s.id} className="overflow-hidden">
-              <div className="relative h-24" style={{ background: s.accent }}>
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-                <div className="absolute bottom-3 left-4 right-4 flex flex-wrap items-end justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-white">{s.name}</div>
-                    <div className="truncate text-[11px] text-white/70">{s.nicheName}</div>
-                  </div>
-                  <Badge tone={APPROVAL_TONE[s.approvalMode]}>{APPROVAL_MODE_LABELS[s.approvalMode]}</Badge>
-                </div>
-              </div>
-
-              <div className="space-y-3 p-4">
-                <div className="flex flex-wrap gap-1.5 text-[11px]">
-                  {[s.language, s.tone, `${s.targetDurationSeconds}s`, s.aspectRatio, s.visualStyle].map((tag) => (
-                    <span key={tag} className="rounded-md border border-line bg-panel2 px-1.5 py-0.5 text-muted">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  {[
-                    { label: 'Videos', value: videos.length },
-                    { label: 'Scripts', value: scripts.length },
-                    { label: 'Runs', value: runs.length },
-                  ].map((k) => (
-                    <div key={k.label} className="rounded-lg border border-line bg-panel2 py-2">
-                      <div className="text-sm font-semibold">{k.value}</div>
-                      <div className="text-[10px] uppercase tracking-wide text-muted">{k.label}</div>
+      {loading ? (
+        <Panel className="p-4 text-xs text-muted">Loading series…</Panel>
+      ) : series.length === 0 ? (
+        <Panel className="p-8 text-center">
+          <CalendarClock className="mx-auto h-6 w-6 text-muted" />
+          <p className="mt-2 text-sm font-medium">No scheduled series yet</p>
+          <p className="mx-auto mt-1 max-w-md text-xs text-muted">
+            Create a video and choose “Schedule” on the last step — Yippilo generates and publishes a new video at every scheduled time.
+          </p>
+          <Link to="/journey" className={`${buttonClass('primary', 'sm')} mt-4`}>Create Video</Link>
+        </Panel>
+      ) : (
+        <div className="space-y-3">
+          {series.map((item) => {
+            const config = configs[item.id];
+            const paused = config?.paused ?? false;
+            const targets = accountNames(config);
+            return (
+              <Panel key={item.id} className="p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 text-[11px] text-muted">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-fg">{item.name}</span>
+                      <Badge tone={paused ? 'warning' : config?.enabled ? 'success' : 'neutral'}>
+                        {paused ? 'Paused' : config?.enabled ? 'Active' : 'Not scheduled'}
+                      </Badge>
                     </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-                  <span className="flex items-center gap-1.5">
-                    <CalendarClock className="h-3.5 w-3.5" />
-                    {s.schedule.frequency === 'DAILY' ? 'Daily' : s.schedule.daysOfWeek.map((d) => DAY_NAMES[d]).join(' · ') || 'Weekly'} at {s.schedule.timeOfDay}
-                  </span>
-                  <span>
-                    {usd(s.budget.dailyLimit, 0)}/day · {usd(s.budget.monthlyLimit, 0)}/mo
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                  <span className="flex items-center gap-2 text-[11px] text-muted">
-                    <Workflow className="h-3.5 w-3.5" /> Automation
-                    <Switch checked={s.automationEnabled} onChange={() => act('toggle-automation', () => api.series.toggleAutomation(s.id))} label={`Toggle automation for ${s.name}`} />
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Link to={`/scripts?series=${s.id}`} className={buttonClass('ghost', 'sm')}>
-                      Scripts
-                    </Link>
-                    <Button variant="secondary" size="sm" onClick={() => setSelected(s)}>
-                      Details
-                    </Button>
+                    <div className="mt-1">{item.nicheName || 'No niche'} · {item.language} · {item.targetDurationSeconds}s · {item.visualStyle}</div>
+                    <div className="mt-1">
+                      {config ? scheduleLabel(item) : 'No schedule configured'}
+                      {config?.nextRunAt ? ` · next run ${dtShort(config.nextRunAt)}` : ''}
+                    </div>
+                    {targets.length > 0 ? <div className="mt-1">Publishing to {targets.join(', ')}</div> : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {config && paused ? (
+                      <Button size="sm" variant="secondary" disabled={busy === `resume-${item.id}`} onClick={() => void run(`resume-${item.id}`, async () => { await httpClient.resumeAutomation(config.id); })}>
+                        <Play className="h-3.5 w-3.5" /> Resume
+                      </Button>
+                    ) : null}
+                    {config && !paused ? (
+                      <Button size="sm" variant="secondary" disabled={busy === `pause-${item.id}`} onClick={() => void run(`pause-${item.id}`, async () => { await httpClient.pauseAutomation(config.id); })}>
+                        <Pause className="h-3.5 w-3.5" /> Pause
+                      </Button>
+                    ) : null}
+                    <Button size="sm" variant="secondary" onClick={() => startEdit(item)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+                    {confirmDelete === item.id ? (
+                      <>
+                        <Button size="sm" variant="danger" disabled={busy === `delete-${item.id}`} onClick={() => void run(`delete-${item.id}`, async () => { await httpClient.deleteSeries(item.id); setConfirmDelete(null); })}>Confirm delete</Button>
+                        <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(null)}>Cancel</Button>
+                      </>
+                    ) : (
+                      <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(item.id)}><Trash2 className="h-3.5 w-3.5" /> Delete</Button>
+                    )}
                   </div>
                 </div>
-              </div>
-            </Panel>
-          );
-        })}
-      </div>
-
-      <SeriesWizard open={wizardOpen} onClose={() => setWizardOpen(false)} />
-
-      <Drawer
-        open={!!selected}
-        onClose={() => setSelected(null)}
-        width="w-[480px]"
-        title={selected?.name ?? ''}
-        subtitle={selected ? `${selected.nicheName} · ${selected.language} · ${selected.tone}` : ''}
-      >
-        {selected ? <SeriesDetail series={selected} /> : null}
-      </Drawer>
-    </div>
-  );
-}
-
-function SeriesDetail({ series }: { series: Series }) {
-  const { db, act } = useApp();
-  const videos = db.videos.filter((v) => v.seriesId === series.id);
-  const runs = db.automationRuns.filter((r) => r.seriesId === series.id);
-  const spent = db.transactions.filter((t) => t.ledger === 'BYOK' && t.amount < 0).reduce((sum, t) => sum + Math.abs(t.amount), 0);
-
-  return (
-    <div className="space-y-5">
-      <section>
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Automation configuration</h3>
-          <Switch checked={series.automationEnabled} onChange={() => act('toggle-automation', () => api.series.toggleAutomation(series.id))} label="Toggle automation" />
+                {edit?.id === item.id ? (
+                  <form onSubmit={saveEdit} className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
+                    <Field label="Series name"><Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+                    <Field label="Tone"><Input value={edit.tone} onChange={(e) => setEdit({ ...edit, tone: e.target.value })} /></Field>
+                    <Field label="Video duration (seconds)">
+                      <Input type="number" min={10} max={3600} value={edit.targetDurationSeconds} onChange={(e) => setEdit({ ...edit, targetDurationSeconds: Number(e.target.value) || 60 })} />
+                    </Field>
+                    <Field label="Visual style"><Input value={edit.visualStyle} onChange={(e) => setEdit({ ...edit, visualStyle: e.target.value })} /></Field>
+                    <Field label="Approval mode">
+                      <Select value={edit.approvalMode} onChange={(e) => setEdit({ ...edit, approvalMode: e.target.value as SeriesDto['approvalMode'] })}>
+                        <option value="FULLY_AUTOMATED">Fully automated</option>
+                        <option value="REVIEW_BEFORE_PUBLISH">Review before publish</option>
+                        <option value="AI_WITH_REVIEW">AI with review</option>
+                        <option value="FULLY_CONTROLLED">Fully controlled</option>
+                      </Select>
+                    </Field>
+                    <div className="flex items-end gap-2 sm:col-span-2">
+                      <Button type="submit" variant="primary" size="sm" disabled={busy === `save-${edit.id}`}>
+                        {busy === `save-${edit.id}` ? 'Saving…' : 'Save changes'}
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setEdit(null)}>Cancel</Button>
+                    </div>
+                  </form>
+                ) : null}
+              </Panel>
+            );
+          })}
         </div>
-        <div className="space-y-3 rounded-lg border border-line bg-panel2 p-3 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-muted">Approval mode</span>
-            <Select
-              className="h-8 w-[220px] text-[11px]"
-              value={series.approvalMode}
-              onChange={(e) => act('series-approval', () => api.series.update(series.id, { approvalMode: e.target.value as ApprovalMode }))}
-            >
-              {(Object.keys(APPROVAL_MODE_LABELS) as ApprovalMode[]).map((mode) => (
-                <option key={mode} value={mode}>
-                  {APPROVAL_MODE_LABELS[mode]}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-muted">Schedule</span>
-            <span>
-              {series.schedule.frequency === 'DAILY' ? 'Daily' : series.schedule.daysOfWeek.map((d) => DAY_NAMES[d]).join(', ')} · {series.schedule.timeOfDay}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-muted">Narration voice</span>
-            <span>{series.narrationVoice}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-muted">Visual style</span>
-            <Badge tone="primary">{series.visualStyle}</Badge>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Budget</h3>
-        <div className="rounded-lg border border-line bg-panel2 p-3">
-          <div className="mb-1 flex items-center justify-between text-xs">
-            <span className="text-muted">Monthly limit</span>
-            <span className="font-medium">
-              {usd(spent)} / {usd(series.budget.monthlyLimit, 0)}
-            </span>
-          </div>
-          <Progress value={(spent / Math.max(1, series.budget.monthlyLimit)) * 100} tone={spent / Math.max(1, series.budget.monthlyLimit) > 0.8 ? 'warning' : 'primary'} />
-          <div className="mt-2 text-[11px] text-muted">Daily limit {usd(series.budget.dailyLimit, 0)} · checked before every paid generation</div>
-        </div>
-      </section>
-
-      <section>
-        <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-          <Layers className="h-3.5 w-3.5" /> Videos in this series
-        </h3>
-        <div className="space-y-1.5">
-          {videos.map((v) => (
-            <Link key={v.id} to={`/editor?video=${v.id}`} className="flex items-center gap-3 rounded-lg border border-line bg-panel2 px-3 py-2 text-xs transition hover:border-primary/40">
-              <span className="h-8 w-12 shrink-0 rounded" style={{ background: v.accent }} />
-              <span className="min-w-0 flex-1 truncate">{v.title}</span>
-              <Badge tone={PRODUCTION_TONE[v.productionStatus]}>{PRODUCTION_STATUS_LABELS[v.productionStatus]}</Badge>
-            </Link>
-          ))}
-          {videos.length === 0 ? <div className="rounded-lg border border-line bg-panel2 px-3 py-4 text-center text-xs text-muted">No videos yet.</div> : null}
-        </div>
-      </section>
-
-      <section>
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Automation runs</h3>
-        <div className="space-y-1.5">
-          {runs.map((r) => (
-            <div key={r.id} className="rounded-lg border border-line bg-panel2 px-3 py-2">
-              <div className="flex items-center justify-between text-xs">
-                <span>{r.trigger}</span>
-                <Badge tone={RUN_TONE[r.outcome] ?? 'neutral'}>{RUN_LABEL[r.outcome] ?? r.outcome}</Badge>
-              </div>
-              <div className="mt-1 text-[11px] text-muted">
-                {dayShort(r.startedAt)} {timeShort(r.startedAt)} · {r.note}
-              </div>
-            </div>
-          ))}
-          {runs.length === 0 ? <div className="rounded-lg border border-line bg-panel2 px-3 py-4 text-center text-xs text-muted">No runs recorded.</div> : null}
-        </div>
-      </section>
-
-      <p className="text-[11px] text-muted">Videos made by this series: {plural(videos.length, 'video', 'videos')}.</p>
+      )}
     </div>
   );
 }

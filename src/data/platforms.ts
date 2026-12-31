@@ -1,6 +1,6 @@
 import type { Platform } from './types';
 
-export interface PlatformMeta {
+interface PlatformMeta {
   label: string;
   provider: 'Google' | 'Meta';
   accountType: string;
@@ -69,31 +69,6 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
 
 export const PLATFORM_ORDER: Platform[] = ['YOUTUBE', 'FACEBOOK', 'INSTAGRAM'];
 
-/** OAuth developer-app provider key per destination (one app covers Google or Meta platforms). */
-export const PLATFORM_PROVIDER_KEY: Record<Platform, 'google' | 'meta'> = {
-  YOUTUBE: 'google',
-  FACEBOOK: 'meta',
-  INSTAGRAM: 'meta',
-};
-
-/** True when a provider endpoint points at a local/dev OAuth stub instead of the real provider. */
-export function isLocalStubEndpoint(baseUrl?: string | null): boolean {
-  if (!baseUrl) return false;
-  try {
-    const host = new URL(baseUrl).hostname;
-    return (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '0.0.0.0' ||
-      host === 'host.docker.internal' ||
-      host.endsWith('.local') ||
-      host.endsWith('.localhost')
-    );
-  } catch {
-    return false;
-  }
-}
-
 /** How a locally stored file gets to the platform, in creator words. */
 export const MEDIA_DELIVERY_MODES = [
   {
@@ -113,4 +88,4 @@ export const MEDIA_DELIVERY_MODES = [
   },
 ] as const;
 
-export type MediaDeliveryMode = (typeof MEDIA_DELIVERY_MODES)[number]['id'];
+
