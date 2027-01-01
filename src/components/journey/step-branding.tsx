@@ -5,31 +5,36 @@ import { StepHeading } from '@/components/journey/journey-chrome';
 import { Button, Field, Input, Switch } from '@/components/ui';
 
 /**
- * Step 9 — optional brand identity. When branding is on the video opens with a welcome frame
- * carrying the logo (if one was uploaded) and the brand name, keeps the brand name as a watermark
- * in the top-right corner and closes with a "Like & Follow <brand>" frame. The brand name is
- * mandatory once branding is enabled; the logo is optional.
+ * Step 9 — optional brand identity. When branding is on the video keeps the brand name as a
+ * watermark in the top-right corner and closes with a "Like & Follow <brand>" frame. It opens
+ * story-first by default (the first story beat is visible from the first frame); the two-second
+ * welcome frame with the logo and brand name is opt-in. The brand name is mandatory once branding
+ * is enabled; the logo is optional.
  */
 export function BrandingStep({
   enabled,
   brandName,
   logoAssetId,
   logoName,
+  introEnabled,
   busy,
   onToggle,
   onNameChange,
   onLogoChange,
   onLogoRemove,
+  onIntroChange,
 }: {
   enabled: boolean;
   brandName: string;
   logoAssetId: string;
   logoName: string;
+  introEnabled: boolean;
   busy: boolean;
   onToggle: (enabled: boolean) => void;
   onNameChange: (name: string) => void;
   onLogoChange: (assetId: string, fileName: string) => void;
   onLogoRemove: () => void;
+  onIntroChange: (introEnabled: boolean) => void;
 }) {
   const fileInput = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -64,14 +69,14 @@ export function BrandingStep({
         step={8}
         title="Branding"
         optional
-        hint="Put your brand on every video: a welcome frame, a subtle watermark and a closing follow prompt."
+        hint="Put your brand on every video: a subtle watermark, a closing follow prompt and an optional welcome frame."
       />
       <div className="flex items-start justify-between gap-4 rounded-xl border border-line bg-panel2/40 p-4">
         <div className="min-w-0">
           <div className="text-sm font-semibold">Enable branding</div>
           <p className="mt-1 text-xs leading-relaxed text-muted">
-            Adds a welcome frame with your logo and brand name, a watermark with the brand name in
-            the top-right corner, and a final “Like &amp; Follow” frame.
+            Adds a watermark with the brand name in the top-right corner and a final “Like &amp;
+            Follow” frame. Videos open on the first story beat.
           </p>
         </div>
         <Switch checked={enabled} onChange={onToggle} label="Enable branding" />
@@ -81,7 +86,7 @@ export function BrandingStep({
         <div className="space-y-4">
           <Field
             label="Brand name"
-            hint="Required for branding. Shown on the welcome frame, the watermark and the closing frame."
+            hint="Required for branding. Shown on the watermark and the closing frame."
           >
             <Input
               value={brandName}
@@ -91,10 +96,24 @@ export function BrandingStep({
               aria-required="true"
             />
           </Field>
+          <div className="flex items-start justify-between gap-4 rounded-xl border border-line bg-panel2/40 p-4">
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">Open with a welcome frame</div>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Adds two seconds of logo and brand name before the first scene. Leave it off to
+                start straight on the first story beat — viewers decide in the first second.
+              </p>
+            </div>
+            <Switch
+              checked={introEnabled}
+              onChange={onIntroChange}
+              label="Open with a welcome frame"
+            />
+          </div>
           <div className="rounded-xl border border-dashed border-line p-4">
             <div className="text-sm font-semibold">Brand logo</div>
             <p className="mt-1 text-xs leading-relaxed text-muted">
-              Optional. PNG, JPG or WEBP; it is placed above the brand name on the welcome frame.
+              Optional. PNG, JPG or WEBP; shown on the welcome frame when it is enabled.
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               {logoAssetId ? (

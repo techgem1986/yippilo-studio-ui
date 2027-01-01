@@ -204,7 +204,7 @@ export function MusicStep({
       )}
       <p className="text-[11px] text-muted">
         {selectedTrackIds.length === 0
-          ? 'No preset music selected — you can skip this step.'
+          ? 'No preset music selected — your video will have no background music.'
           : `${selectedTrackIds.length} ${selectedTrackIds.length === 1 ? 'song' : 'songs'} selected. We pick one at random for each video.`}{' '}
         Each preset is a studio-owned loop: the Play button streams the exact track that is mixed
         into your video.

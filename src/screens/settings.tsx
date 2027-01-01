@@ -9,15 +9,17 @@ import type { BannerError } from '@/components/ui';
 import { PLATFORM_META, PLATFORM_ORDER } from '@/data/platforms';
 import { useSession } from '@/screens/session-context';
 import { useApp } from '@/store/app-context';
+import { getFirebaseAuth } from '@/lib/firebase';
+import { ChargeReview } from '@/components/charge-review';
 
-type TabId = 'profile' | 'social' | 'account';
+type TabId = 'profile' | 'social' | 'account' | 'charges';
 const STATUS_TONE: Record<string, Tone> = { CONNECTED: 'success', EXPIRED: 'warning', PENDING: 'neutral', REVOKED: 'danger' };
 
 /** Settings (persona 1): profile, social accounts and permanent account deletion. */
 export function SettingsScreen() {
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tab: TabId = tabParam === 'social' || tabParam === 'account' ? tabParam : 'profile';
+  const tab: TabId = tabParam === 'social' || tabParam === 'account' || tabParam === 'charges' ? tabParam : 'profile';
   const { user, applyUser } = useSession();
   const { logout } = useApp();
 
@@ -114,12 +116,15 @@ export function SettingsScreen() {
         items={[
           { value: 'profile', label: 'Profile' },
           { value: 'social', label: 'Social accounts', count: accounts.length || undefined },
+          { value: 'charges', label: 'AI charges' },
           { value: 'account', label: 'Delete account' },
         ]}
       />
 
       {error ? <ErrorBanner error={error} /> : null}
       {notice ? <div role="status" className="rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-xs text-success">{notice}</div> : null}
+
+      {tab === 'charges' ? <ChargeReview /> : null}
 
       {tab === 'profile' ? (
         <Panel>
@@ -129,7 +134,7 @@ export function SettingsScreen() {
               <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="name" />
             </Field>
             <Field label="Email">
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" disabled={getFirebaseAuth() !== null} />
             </Field>
             <div className="sm:col-span-2">
               <Button type="submit" variant="primary" size="sm" disabled={busy === 'profile'}>
@@ -206,6 +211,9 @@ export function SettingsScreen() {
         <Panel>
           <PanelHeader title="Delete account" subtitle="Permanently remove your account and all of its content" />
           <div className="px-4 py-4">
+            {getFirebaseAuth() ? <p className="text-xs leading-relaxed text-muted">
+              Account deletion is not yet available for Firebase accounts. Contact your studio administrator.
+            </p> : <>
             <p className="text-xs leading-relaxed text-muted">
               Deleting your account removes your series, videos, media, connected social accounts, usage history and
               stored files. This cannot be undone. Enter your password and type <strong>DELETE</strong> to confirm.
@@ -223,6 +231,7 @@ export function SettingsScreen() {
                 </Button>
               </div>
             </form>
+            </>}
           </div>
         </Panel>
       ) : null}

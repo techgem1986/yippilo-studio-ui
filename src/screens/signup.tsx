@@ -7,6 +7,7 @@ import { Badge, Button, ErrorBanner, Field, Input } from '@/components/ui';
 import type { BannerError } from '@/components/ui';
 import { useDocumentTitle } from '@/lib/document-title';
 import { useApp } from '@/store/app-context';
+import { firebaseRegister, getFirebaseAuth } from '@/lib/firebase';
 
 /** Backend password policy (`IdentityService.MIN_PASSWORD_LENGTH`), mirrored for inline feedback. */
 const MIN_PASSWORD_LENGTH = 10;
@@ -29,6 +30,7 @@ export function SignupScreen() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | BannerError | null>(null);
   const [pending, setPending] = useState(false);
+  const [registered, setRegistered] = useState(false);
   useDocumentTitle('Create your account');
 
   function validate(): FieldErrors {
@@ -55,8 +57,13 @@ export function SignupScreen() {
     setError(null);
     setPending(true);
     try {
-      await register({ email: email.trim(), password, displayName: displayName.trim() });
-      navigate('/', { replace: true });
+      if (getFirebaseAuth()) {
+        await firebaseRegister(email.trim(), password, displayName.trim());
+        setRegistered(true);
+      } else {
+        await register({ email: email.trim(), password, displayName: displayName.trim() });
+        navigate('/', { replace: true });
+      }
     } catch (err) {
       const banner = toErrorBanner(err);
       const emailTaken =
@@ -86,6 +93,9 @@ export function SignupScreen() {
             </p>
           </div>
 
+          {registered ? (
+            <p role="status" className="text-sm text-muted">Check your email to verify your account, then sign in.</p>
+          ) : <>
           <div className="space-y-3.5">
             <Field label="Display name" error={fieldErrors.displayName}>
               <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="name" aria-invalid={Boolean(fieldErrors.displayName)} />
@@ -107,6 +117,7 @@ export function SignupScreen() {
             {pending ? 'Creating account…' : 'Create account'}
             <UserPlus className="h-4 w-4" />
           </Button>
+          </>}
 
           <p className="mt-4 text-center text-[11px] leading-relaxed text-muted">
             Already have an account?{' '}

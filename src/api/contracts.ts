@@ -268,6 +268,8 @@ export interface SeriesDto {
   brandingEnabled?: boolean;
   brandName?: string;
   brandLogoAssetId?: string;
+  /** True when the video opens with the two-second welcome frame instead of the first story beat. */
+  brandIntroEnabled?: boolean;
   createdAt: string;
 }
 
@@ -291,6 +293,8 @@ export interface CreateSeriesRequest {
   brandingEnabled?: boolean;
   brandName?: string;
   brandLogoAssetId?: string;
+  /** Omitted or false renders story-first: the first story beat is visible from the first frame. */
+  brandIntroEnabled?: boolean;
 }
 
 export interface UpdateSeriesRequest {
@@ -312,6 +316,8 @@ export interface UpdateSeriesRequest {
   brandingEnabled?: boolean;
   brandName?: string;
   brandLogoAssetId?: string;
+  /** Omitted keeps the current opening policy. */
+  brandIntroEnabled?: boolean;
 }
 
 export interface JobDto {
@@ -430,11 +436,22 @@ export interface QualityFindingDto {
   code: string;
   blocking: boolean;
   detail: string;
+  /** PASS / FAIL / UNKNOWN — a check that could not run is never a pass. */
+  status?: 'PASS' | 'FAIL' | 'UNKNOWN';
 }
 
 export interface QualityReportDto {
   publishable: boolean;
   findings: QualityFindingDto[];
+  /** Version of the checks that produced the report; a stale report cannot authorize a publish. */
+  checkVersion?: string;
+  /** PASS / FAIL / UNKNOWN over the whole report. */
+  status?: 'PASS' | 'FAIL' | 'UNKNOWN';
+  /** Codes of every check that ran, so an unchecked check is distinguishable from a passing one. */
+  checks?: string[];
+  /** The render and output object the report was computed for. */
+  renderId?: string;
+  outputObjectKey?: string;
 }
 
 export interface VideoProjectDto {
@@ -593,6 +610,17 @@ export type AutomationStageDto =
   | 'PUBLISHING'
   | 'COMPLETED';
 export type AutomationRunOutcomeDto = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+
+export interface UncertainReservationDto {
+  id: string;
+  providerId: string;
+  credentialId: string;
+  seriesId?: string | null;
+  task: string;
+  reservedAmount: number;
+  currency: string;
+  createdAt: string;
+}
 
 export interface AutomationConfigDto {
   id: string;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { onUnauthorized } from '@/api/http-client';
 import { httpClient } from '@/api/transport';
+import { firebaseSignOut } from '@/lib/firebase';
 import { AppContext, THEME_KEY } from './app-context';
 import type { AppContextValue, RegisterInput, Toast, ToastLevel } from './app-context';
 
@@ -72,6 +73,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIsAuthed(true);
   }, []);
 
+  const firebaseLogin = useCallback(async (idToken: string) => {
+    await httpClient.firebaseLogin(idToken);
+    setSessionNotice(null);
+    setIsAuthed(true);
+  }, []);
+
   const register = useCallback(async ({ email, password, displayName }: RegisterInput) => {
     await httpClient.register({ email, password, displayName });
     await httpClient.login(email, password);
@@ -80,9 +87,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
-    void httpClient.logout().catch(() => undefined);
+    void Promise.all([httpClient.logout(), firebaseSignOut()]).catch((error: unknown) => {
+      toast(error instanceof Error ? error.message : 'Sign out failed.', 'ERROR');
+    });
     setIsAuthed(false);
-  }, []);
+  }, [toast]);
 
   const toggleTheme = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);
 
@@ -96,12 +105,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       theme,
       toggleTheme,
       login,
+      firebaseLogin,
       register,
       logout,
       toast,
       dismissToast,
     }),
-    [isAuthed, checkingSession, sessionNotice, toasts, theme, toggleTheme, login, register, logout, toast, dismissToast],
+    [isAuthed, checkingSession, sessionNotice, toasts, theme, toggleTheme, login, firebaseLogin, register, logout, toast, dismissToast],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

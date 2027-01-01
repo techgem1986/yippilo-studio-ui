@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, Plus, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { AutomationRunDto, SocialAccountDto, SocialPlatformDto, SocialPlatformReadinessDto } from '@/api/contracts';
+import type { AutomationRunDto, SeriesDto, SocialAccountDto, SocialPlatformDto, SocialPlatformReadinessDto } from '@/api/contracts';
 import { toErrorBanner } from '@/api/http-client';
 import { httpClient } from '@/api/transport';
 import { JourneyProgress } from '@/components/journey/journey-chrome';
@@ -22,8 +22,11 @@ import { LOCAL_JOURNEY_OPTIONS } from '@/data/journey-catalog';
 import type { JourneyOptions } from '@/data/journey-catalog';
 import { PLATFORM_META, PLATFORM_ORDER } from '@/data/platforms';
 import type { Platform } from '@/data/types';
-import { EMPTY_JOURNEY_STATE, clearJourneyDraft, readJourneyDraft, writeJourneyDraft } from '@/lib/journey-draft';
-import type { JourneyState, JourneyStep } from '@/lib/journey-draft';
+import { EMPTY_JOURNEY_STATE, clearJourneyDraft, clearJourneyRun, readJourneyDraft, readJourneyRun, writeJourneyDraft, writeJourneyRun } from '@/lib/journey-draft';
+import type { JourneyState, JourneyStep, SavedJourneyRun } from '@/lib/journey-draft';
+import { followRun, runSummary } from '@/lib/follow-run';
+import { dtShort } from '@/lib/format';
+import { qualityHoldMessage } from '@/lib/quality-report';
 import { useSession } from '@/screens/session-context';
 import { useApp } from '@/store/app-context';
 
@@ -31,9 +34,10 @@ const OPTIONAL_STEPS: JourneyStep[] = [3, 6];
 
 interface JourneyResult {
   seriesId: string;
+  configId: string;
   seriesName: string;
   mode: 'SERIES' | 'ONCE';
-  destinations: string[];
+  destinations: string[] | null;
   run: AutomationRunDto | null;
 }
 
@@ -73,20 +77,66 @@ function JourneyWizard({ userId }: { userId: string }) {
   const { toast } = useApp();
   const draftKey = userId;
   const [draft] = useState(() => readJourneyDraft(draftKey));
+  const [restored] = useState((): { run: SavedJourneyRun | null; error: string | null } => {
+    try {
+      return { run: readJourneyRun(draftKey), error: null };
+    } catch {
+      return { run: null, error: 'Could not read saved run information. Check run history before starting another video.' };
+    }
+  });
+  const [storageError, setStorageError] = useState(restored.error);
   const [step, setStep] = useState<JourneyStep>(draft?.step ?? 1);
   const [state, setState] = useState<JourneyState>(draft?.state ?? EMPTY_JOURNEY_STATE);
   const [options, setOptions] = useState<JourneyOptions>(LOCAL_JOURNEY_OPTIONS);
   const [accounts, setAccounts] = useState<SocialAccountDto[]>([]);
   const [readiness, setReadiness] = useState<SocialPlatformReadinessDto[]>([]);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | BannerError | null>(null);
+  const [error, setError] = useState<string | BannerError | null>(restored.error);
   const [progress, setProgress] = useState<string | null>(null);
-  const [result, setResult] = useState<JourneyResult | null>(null);
+  const [result, setResult] = useState<JourneyResult | null>(
+    restored.run ? { ...restored.run, mode: 'ONCE', run: null } : null,
+  );
   const [confirmStartOver, setConfirmStartOver] = useState(false);
+  const [recentRuns, setRecentRuns] = useState<{ run: AutomationRunDto; series: SeriesDto }[]>([]);
+  const [historyError, setHistoryError] = useState(false);
 
   useEffect(() => {
     if (!result) writeJourneyDraft(draftKey, { step, state });
   }, [draftKey, step, state, result]);
+
+  useEffect(() => {
+    if (!restored.run) return;
+    let active = true;
+    httpClient.listAutomationRuns(restored.run.seriesId)
+      .then((runs) => {
+        if (!active) return;
+        const run = runs.find((candidate) => candidate.configId === restored.run?.configId && candidate.trigger === 'MANUAL');
+        if (run) {
+          setResult((current) => current?.configId === run.configId ? { ...current, run } : current);
+        }
+      })
+      .catch(() => {
+        if (active) setError('Could not check the saved run. Check its status before creating another video.');
+      });
+    return () => { active = false; };
+  }, [restored]);
+
+  useEffect(() => {
+    if (result) return;
+    let active = true;
+    Promise.all([httpClient.listAutomationRuns(), httpClient.listSeries('ONE_TIME')])
+      .then(([runs, series]) => {
+        if (!active) return;
+        setHistoryError(false);
+        const byId = new Map(series.map((item) => [item.id, item]));
+        setRecentRuns(runs.flatMap((run) => {
+          const item = byId.get(run.seriesId);
+          return item && run.trigger === 'MANUAL' ? [{ run, series: item }] : [];
+        }).slice(0, 5));
+      })
+      .catch(() => { if (active) setHistoryError(true); });
+    return () => { active = false; };
+  }, [result]);
 
   useEffect(() => {
     let active = true;
@@ -152,6 +202,9 @@ function JourneyWizard({ userId }: { userId: string }) {
     if (state.brandingEnabled && !state.brandName.trim()) {
       return setError('Enter a brand name for your branding, or turn branding off.');
     }
+    if (!scheduling && storageError) {
+      return setError(storageError);
+    }
     const duration = options.durations.find((d) => d.id === state.durationId) ?? options.durations[0];
     const effects: string[] = [];
     if (state.glitchEffect) effects.push('GLITCH');
@@ -184,6 +237,7 @@ function JourneyWizard({ userId }: { userId: string }) {
         brandName: state.brandingEnabled ? state.brandName.trim() : undefined,
         brandLogoAssetId:
           state.brandingEnabled && state.brandLogoAssetId ? state.brandLogoAssetId : undefined,
+        brandIntroEnabled: state.brandingEnabled ? state.brandIntroEnabled : undefined,
       });
       const destinations = Array.from(
         new Set(selectedAccounts.map((account) => account.platform as SocialPlatformDto)),
@@ -207,13 +261,25 @@ function JourneyWizard({ userId }: { userId: string }) {
       });
       let run: AutomationRunDto | null = null;
       if (!scheduling) {
+        const savedRun = { seriesId: series.id, configId: config.id, seriesName: series.name, destinations };
+        try {
+          writeJourneyRun(draftKey, savedRun);
+        } catch {
+          throw new Error('Could not save run recovery information in this tab. The video was not started; enable browser session storage and try again.');
+        }
+        setResult({ ...savedRun, mode: 'ONCE', run: null });
         setProgress('Generating and publishing your video…');
         run = await httpClient.runAutomationNow(config.id);
+        setResult({ ...savedRun, mode: 'ONCE', run });
+        // The run executes in the background: the trigger answers as soon as the run is recorded,
+        // and the wizard follows it by polling its status. Holding one request open for the whole
+        // run is what made a proxy answer 504 while the run was still going.
         await httpClient.pauseAutomation(config.id, 'One-time video');
+        run = await followRun(run, (runId) => httpClient.getAutomationRun(runId), setProgress);
       }
       clearJourneyDraft(draftKey);
       setProgress(null);
-      setResult({ seriesId: series.id, seriesName: series.name, mode: state.mode, destinations, run });
+      setResult({ seriesId: series.id, configId: config.id, seriesName: series.name, mode: state.mode, destinations, run });
     } catch (err) {
       setError(toErrorBanner(err));
       setProgress(null);
@@ -233,12 +299,20 @@ function JourneyWizard({ userId }: { userId: string }) {
   }
 
   function startOver() {
+    try {
+      clearJourneyRun(draftKey);
+    } catch {
+      setError('Could not clear the saved run. Check browser storage before creating another video.');
+      return false;
+    }
+    setStorageError(null);
     clearJourneyDraft(draftKey);
     setResult(null);
     setState(EMPTY_JOURNEY_STATE);
     setStep(1);
     setError(null);
     setProgress(null);
+    return true;
   }
 
   /** FLOW-002: the in-wizard "Start over" asks first when there is anything to lose. */
@@ -252,8 +326,7 @@ function JourneyWizard({ userId }: { userId: string }) {
 
   function confirmStartOverNow() {
     setConfirmStartOver(false);
-    startOver();
-    toast('Your choices were cleared. You are back on step 1.', 'SUCCESS');
+    if (startOver()) toast('Your choices were cleared. You are back on step 1.', 'SUCCESS');
   }
 
   function browserTimeZone(): string {
@@ -278,32 +351,36 @@ function JourneyWizard({ userId }: { userId: string }) {
   summaryRows.push({
     label: 'Branding',
     value: state.brandingEnabled
-      ? `${state.brandName.trim() || 'Brand name needed'}${state.brandLogoAssetId ? ' · logo' : ''}`
+      ? `${state.brandName.trim() || 'Brand name needed'}${state.brandLogoAssetId ? ' · logo' : ''}${state.brandIntroEnabled ? ' · welcome frame' : ' · starts on the story'}`
       : 'Off',
   });
 
   if (result) {
     const scheduling = result.mode === 'SERIES';
-    // A one-time run that fails or ends on an approval gate produced no video, so the success copy
-    // must not claim the video is on its way.
     const run = result.run;
     const runStopped =
       run != null &&
       (run.outcome === 'FAILED' || run.stage === 'SCRIPT_APPROVAL' || run.stage === 'VIDEO_APPROVAL');
+    const summary = run ? runSummary(run) : null;
     return (
       <div className="mx-auto max-w-2xl space-y-4">
         <Panel className="p-6">
           <div className="text-lg font-semibold">
-            {scheduling ? 'Series saved' : runStopped ? 'Your video was not generated' : 'Your video is on its way'}
+            {scheduling ? 'Series saved' : summary?.title ?? 'Run not yet confirmed'}
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-muted">
             {scheduling
-              ? 'Yippilo will generate a new video at every scheduled time and publish it to your selected accounts.'
-              : runStopped
-                ? 'The run stopped before rendering, so nothing was published. The reason the run reported is below.'
-                : 'Yippilo is generating the video and publishing it to your selected accounts with a generated caption, title and hashtags.'}
+              ? 'Yippilo will prepare videos on your schedule. Check the Video Library for publishing status.'
+              : summary?.detail ?? 'The request may still be in progress. Check the run status before creating another video.'}
           </p>
-          {runStopped && run?.note ? <ErrorBanner className="mt-3" error={run.note} /> : null}
+          {progress && busy ? <p role="status" className="mt-3 text-xs text-muted">{progress}</p> : null}
+          {error ? <ErrorBanner className="mt-3" error={error} /> : null}
+          {runStopped && run?.note ? (
+            <ErrorBanner
+              className="mt-3"
+              error={qualityHoldMessage(run.stage, run.note) ?? run.note}
+            />
+          ) : null}
           <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
             <div>
               <dt className="text-muted">Name</dt>
@@ -316,7 +393,7 @@ function JourneyWizard({ userId }: { userId: string }) {
             <div className="sm:col-span-2">
               <dt className="text-muted">Accounts</dt>
               <dd className="mt-0.5 font-semibold">
-                {result.destinations.length ? result.destinations.join(', ') : 'None'}
+                {result.destinations === null ? 'See Video Library' : result.destinations.length ? result.destinations.join(', ') : 'None'}
               </dd>
             </div>
             {result.run ? (
@@ -337,11 +414,47 @@ function JourneyWizard({ userId }: { userId: string }) {
                 View series
               </Link>
             ) : null}
-            <Button variant="ghost" size="sm" onClick={startOver}>
+            {!scheduling ? (
+              <Button variant="secondary" size="sm" disabled={busy} onClick={async () => {
+                setError(null);
+                try {
+                  const current = result.run
+                    ? await httpClient.getAutomationRun(result.run.id)
+                    : (await httpClient.listAutomationRuns(result.seriesId))
+                      .find((candidate) => candidate.configId === result.configId && candidate.trigger === 'MANUAL');
+                  if (current) {
+                    setResult((previous) => previous?.configId === current.configId ? { ...previous, run: current } : previous);
+                  }
+                  else setError('No run has been confirmed yet. Check again before creating another video.');
+                } catch (err) {
+                  setError(toErrorBanner(err));
+                }
+              }}>
+                Refresh run status
+              </Button>
+            ) : null}
+            <Button variant="ghost" size="sm" onClick={() => run || scheduling ? startOver() : setConfirmStartOver(true)} disabled={busy}>
               <RotateCcw className="h-3.5 w-3.5" /> Create another
             </Button>
           </div>
         </Panel>
+        <Modal
+          open={confirmStartOver}
+          onClose={() => setConfirmStartOver(false)}
+          title="Start another video?"
+          subtitle="The previous run could still be processing."
+          width="max-w-md"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setConfirmStartOver(false)}>Cancel</Button>
+              <Button variant="danger" onClick={confirmStartOverNow}>Start another anyway</Button>
+            </>
+          }
+        >
+          <p className="text-xs leading-relaxed text-muted">
+            Starting again may create a duplicate video and additional charges. Check run status first.
+          </p>
+        </Modal>
       </div>
     );
   }
@@ -359,6 +472,27 @@ function JourneyWizard({ userId }: { userId: string }) {
       </div>
 
       <JourneyProgress step={step} onSelect={(target) => goTo(target)} />
+
+      {step === 1 && (recentRuns.length > 0 || historyError) ? (
+        <Panel className="p-4">
+          <div className="text-sm font-semibold">Recent one-time runs</div>
+          {historyError ? (
+            <p className="mt-1 text-xs text-danger">Run history is unavailable. Check it before starting a duplicate video.</p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {recentRuns.map(({ run, series }) => (
+                <li key={run.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span>{series.name} · {dtShort(run.startedAt)} · {run.stage.toLowerCase().replace(/_/g, ' ')} · {run.outcome.toLowerCase()}</span>
+                  <Button size="sm" variant="secondary" onClick={() => {
+                    setError(null);
+                    setResult({ seriesId: series.id, configId: run.configId, seriesName: series.name, mode: 'ONCE', destinations: null, run });
+                  }}>View status</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      ) : null}
 
       {error ? <ErrorBanner error={error} /> : null}
       {progress ? (
@@ -462,11 +596,13 @@ function JourneyWizard({ userId }: { userId: string }) {
             brandName={state.brandName}
             logoAssetId={state.brandLogoAssetId}
             logoName={state.brandLogoName}
+            introEnabled={state.brandIntroEnabled}
             busy={busy}
             onToggle={(brandingEnabled) => patch({ brandingEnabled })}
             onNameChange={(brandName) => patch({ brandName })}
             onLogoChange={(brandLogoAssetId, brandLogoName) => patch({ brandLogoAssetId, brandLogoName })}
             onLogoRemove={() => patch({ brandLogoAssetId: '', brandLogoName: '' })}
+            onIntroChange={(brandIntroEnabled) => patch({ brandIntroEnabled })}
           />
         ) : null}
         {step === 9 ? (

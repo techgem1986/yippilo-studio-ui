@@ -65,6 +65,7 @@ const FAILURE_LABELS: Record<string, string> = {
   PUBLISHER_RATE_LIMITED: 'The platform rate-limited the upload. Try again later.',
   PUBLISHER_INVALID_REQUEST: 'The platform rejected this upload. Check the caption and the video duration.',
   PUBLISHER_UNAVAILABLE: 'The platform is unavailable right now. Retry in a moment.',
+  PROVIDER_CONTENT_FILTERED: "An image model's safety filter blocked this scene description. Reword the scene prompt and generate again.",
   INSTAGRAM_CONTAINER_TIMEOUT: 'Instagram did not finish processing the video in time. Retry the publish.',
   YOUTUBE_VIDEO_ID_MISSING: 'YouTube accepted the upload but did not confirm the video. Retry the publish.',
   FACEBOOK_POST_ID_MISSING: 'Facebook accepted the upload but did not confirm the post. Retry the publish.',

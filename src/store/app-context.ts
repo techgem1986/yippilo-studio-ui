@@ -26,6 +26,8 @@ export interface AppContextValue {
   theme: 'dark' | 'light';
   toggleTheme: () => void;
   login: (email: string, password: string) => Promise<void>;
+  /** Sign in with a Firebase ID token (email/password or Google via Firebase). */
+  firebaseLogin: (idToken: string) => Promise<void>;
   /**
    * Create an account (POST /api/v1/auth/register) and sign in with it: registration itself issues
    * no session, so the new credentials are exchanged for a session via the login endpoint.

@@ -9,6 +9,44 @@ import { JOURNEY_DEFAULT_PUBLISH_TIME } from '@/data/journey-catalog';
  * created.
  */
 const DRAFT_KEY = 'yippilo-studio-ui.journey-drafts';
+const RUN_KEY = 'yippilo-studio-ui.journey-run.';
+
+export interface SavedJourneyRun {
+  seriesId: string;
+  configId: string;
+  seriesName: string;
+  destinations: string[];
+}
+
+export function readJourneyRun(accountKey: string): SavedJourneyRun | null {
+  const raw = sessionStorage.getItem(RUN_KEY + accountKey);
+  if (!raw) return null;
+  const value: unknown = JSON.parse(raw);
+  if (
+    typeof value !== 'object' || value === null ||
+    !('seriesId' in value) || typeof value.seriesId !== 'string' ||
+    !('configId' in value) || typeof value.configId !== 'string' ||
+    !('seriesName' in value) || typeof value.seriesName !== 'string' ||
+    !('destinations' in value) || !Array.isArray(value.destinations) ||
+    !value.destinations.every((destination: unknown) => typeof destination === 'string')
+  ) {
+    throw new Error('The saved run information is invalid.');
+  }
+  return {
+    seriesId: value.seriesId,
+    configId: value.configId,
+    seriesName: value.seriesName,
+    destinations: value.destinations,
+  };
+}
+
+export function writeJourneyRun(accountKey: string, run: SavedJourneyRun): void {
+  sessionStorage.setItem(RUN_KEY + accountKey, JSON.stringify(run));
+}
+
+export function clearJourneyRun(accountKey: string): void {
+  sessionStorage.removeItem(RUN_KEY + accountKey);
+}
 
 export type JourneyStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type JourneyMode = 'SERIES' | 'ONCE';
@@ -34,6 +72,8 @@ export interface JourneyState {
   brandingEnabled: boolean;
   brandName: string;
   brandLogoAssetId: string;
+  /** Open with the two-second welcome frame; false (default) renders story-first. */
+  brandIntroEnabled: boolean;
   brandLogoName: string;
 }
 
@@ -57,6 +97,7 @@ export const EMPTY_JOURNEY_STATE: JourneyState = {
   brandingEnabled: false,
   brandName: '',
   brandLogoAssetId: '',
+  brandIntroEnabled: false,
   brandLogoName: '',
 };
 

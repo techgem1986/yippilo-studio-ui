@@ -42,6 +42,7 @@ import type {
   UpdateProfileRequest,
   UpdateProviderRequest,
   UpdateSeriesRequest,
+  UncertainReservationDto,
   UploadMediaInput,
   UsageSummaryDto,
   UserDto,
@@ -159,6 +160,17 @@ export class YippiloHttpClient {
   login(email: string, password: string): Promise<SessionResponse> {
     const body: LoginRequest = { email, password };
     return this.request<SessionResponse>('/api/v1/auth/login', { method: 'POST', body });
+  }
+
+  /**
+   * Exchange a Firebase ID token for a Yippilo session cookie. The backend verifies the ID token
+   * with Firebase Admin, finds or creates the account, and issues a normal YIPPILO_SESSION cookie.
+   */
+  firebaseLogin(idToken: string): Promise<SessionResponse> {
+    return this.request<SessionResponse>('/api/v1/auth/firebase-login', {
+      method: 'POST',
+      body: { idToken },
+    });
   }
 
   logout(): Promise<void> {
@@ -311,6 +323,17 @@ export class YippiloHttpClient {
   }
 
   /* ---------------- Guided journey, series ---------------- */
+
+  listUncertainReservations(): Promise<UncertainReservationDto[]> {
+    return this.request<UncertainReservationDto[]>('/api/v1/billing/uncertain-reservations');
+  }
+
+  confirmProviderCost(id: string, actualCost: number, reason: string): Promise<void> {
+    return this.request<void>(`/api/v1/billing/uncertain-reservations/${encodeURIComponent(id)}/confirm-cost`, {
+      method: 'POST',
+      body: { actualCost, reason },
+    });
+  }
 
   /** Predefined presets for the guided create-a-video journey (niches, voices, music, styles…). */
   journeyOptions(): Promise<JourneyOptionsDto> {
@@ -502,6 +525,21 @@ export class YippiloHttpClient {
 
   runAutomationNow(id: string): Promise<AutomationRunDto> {
     return this.request<AutomationRunDto>(`/api/v1/automation/${id}/run`, { method: 'POST' });
+  }
+
+  listAutomationRuns(seriesId?: string): Promise<AutomationRunDto[]> {
+    return this.request<AutomationRunDto[]>(
+      `/api/v1/automation/runs${seriesId ? `?seriesId=${encodeURIComponent(seriesId)}` : ''}`,
+    );
+  }
+
+  /**
+   * One run's live status. A manual run answers as soon as it is recorded (RUNNING) and executes
+   * in the background, so the studio polls this instead of holding one request open for the whole
+   * render.
+   */
+  getAutomationRun(runId: string): Promise<AutomationRunDto> {
+    return this.request<AutomationRunDto>(`/api/v1/automation/runs/${encodeURIComponent(runId)}`);
   }
 
   /* ---------------- Runtime settings ---------------- */
