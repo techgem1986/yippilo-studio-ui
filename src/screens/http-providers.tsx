@@ -1,37 +1,23 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type {
-  BudgetDto,
   CapabilityDto,
   CredentialDto,
   ProviderDto,
   ProviderModelDto,
   TaskMappingDto,
   TaskTypeDto,
-  UsageSummaryDto,
 } from '@/api/contracts';
 import { toErrorBanner } from '@/api/http-client';
 import { httpClient } from '@/api/transport';
-import { Badge, Button, ErrorBanner, Field, Input, Panel, PanelHeader, Progress, Select, Switch } from '@/components/ui';
+import { ModelPriceEditor } from '@/components/admin/model-price-editor';
+import { Badge, Button, ErrorBanner, Field, Input, Panel, PanelHeader, Select, Switch } from '@/components/ui';
 import type { BannerError } from '@/components/ui';
 import { CAPABILITY_LABELS, HEALTH_LABELS, VALIDATION_LABELS, VALIDATION_TONE } from '@/data/labels';
 import { PROVIDER_PRESETS } from '@/data/provider-presets';
 import { TASK_LABELS } from '@/data/types';
 import type { TaskType } from '@/data/types';
-import { usd } from '@/lib/format';
 
 const MODELS_PER_PAGE = 15;
-
-const BUDGET_SCOPE_LABELS: Record<string, string> = {
-  CREDENTIAL: 'One API key',
-  WORKSPACE: 'Whole studio',
-  GLOBAL: 'Whole studio',
-};
-
-const BUDGET_PERIOD_LABELS: Record<string, string> = {
-  DAILY: 'Daily',
-  MONTHLY: 'Monthly',
-  WEEKLY: 'Weekly',
-};
 
 /** `1 retry`, `2 retries` — never `1 retries` (COPY-003). */
 function retryLabel(count: number): string {
@@ -52,9 +38,18 @@ const TASK_CAPABILITY: Record<TaskTypeDto, string> = {
   VOICE_GENERATION: 'SPEECH',
   SPEECH_TO_TEXT: 'TRANSCRIBE',
   MUSIC_GENERATION: 'MUSIC',
+  VISUAL_CHECK: 'VISION',
 };
 
-const CAPABILITY_OPTIONS: CapabilityDto[] = ['TEXT', 'IMAGE', 'VIDEO', 'SPEECH', 'TRANSCRIBE', 'MUSIC'];
+const CAPABILITY_OPTIONS: CapabilityDto[] = [
+  'TEXT',
+  'IMAGE',
+  'VIDEO',
+  'SPEECH',
+  'TRANSCRIBE',
+  'MUSIC',
+  'VISION',
+];
 
 const HEALTH_TONE: Record<ProviderDto['health'], 'success' | 'warning' | 'danger' | 'neutral'> = {
   HEALTHY: 'success',
@@ -74,8 +69,6 @@ export function HttpProvidersScreen() {
   const [credentials, setCredentials] = useState<CredentialDto[]>([]);
   const [models, setModels] = useState<ProviderModelDto[]>([]);
   const [mappings, setMappings] = useState<TaskMappingDto[]>([]);
-  const [budgets, setBudgets] = useState<BudgetDto[]>([]);
-  const [usage, setUsage] = useState<UsageSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | BannerError | null>(null);
@@ -91,10 +84,7 @@ export function HttpProvidersScreen() {
 
   const [credProviderId, setCredProviderId] = useState('');
   const [credName, setCredName] = useState('');
-  const [credMode, setCredMode] = useState<'BYOK' | 'MANAGED'>('BYOK');
   const [credKey, setCredKey] = useState('');
-  const [credBudget, setCredBudget] = useState('');
-  const [budgetDrafts, setBudgetDrafts] = useState<Record<string, string>>({});
   const [urlEdit, setUrlEdit] = useState<{ id: string; value: string } | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
@@ -116,21 +106,16 @@ export function HttpProvidersScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [providerList, credentialList, modelList, mappingList, budgetList, summary] =
-        await Promise.all([
-          httpClient.listProviders(),
-          httpClient.listCredentials(),
-          httpClient.listModels(),
-          httpClient.listTaskMappings(),
-          httpClient.listBudgets(),
-          httpClient.usageSummary(),
-        ]);
+      const [providerList, credentialList, modelList, mappingList] = await Promise.all([
+        httpClient.listProviders(),
+        httpClient.listCredentials(),
+        httpClient.listModels(),
+        httpClient.listTaskMappings(),
+      ]);
       setProviders(providerList);
       setCredentials(credentialList);
       setModels(modelList);
       setMappings(mappingList);
-      setBudgets(budgetList);
-      setUsage(summary);
       setCredProviderId((current) => current || providerList[0]?.id || '');
       setError(null);
     } catch (err) {
@@ -211,18 +196,15 @@ export function HttpProvidersScreen() {
 
   function addCredential(event: React.FormEvent) {
     event.preventDefault();
-    const budget = credBudget.trim() === '' ? undefined : Number(credBudget);
     void run('credential', async () => {
       await httpClient.addCredential({
         providerId: credProviderId,
         credentialName: credName.trim(),
-        billingMode: credMode,
+        billingMode: 'BYOK',
         apiKey: credKey,
-        monthlyBudgetUsd: budget !== undefined && Number.isFinite(budget) ? budget : undefined,
       });
       setCredName('');
       setCredKey('');
-      setCredBudget('');
       return 'API key saved (encrypted at rest; the key itself is never shown again).';
     });
   }
@@ -264,8 +246,31 @@ export function HttpProvidersScreen() {
     void run(`health-${provider.id}`, async () => {
       const health = await httpClient.probeProviderHealth(provider.id);
       const latency = health.latencyMs != null ? ` · ${health.latencyMs} ms` : '';
-      return `${provider.providerName}: ${HEALTH_LABELS[health.health as keyof typeof HEALTH_LABELS] ?? health.health}${latency}.`;
+      const detail = health.detail ? ` — ${health.detail}` : '';
+      return `${provider.providerName}: ${HEALTH_LABELS[health.health as keyof typeof HEALTH_LABELS] ?? health.health}${latency}${detail}`;
     });
+  }
+
+  function providerHealth(provider: ProviderDto) {
+    const providerCredentials = credentials.filter(
+      (credential) => credential.providerId === provider.id,
+    );
+    const hasEnabledCredential = providerCredentials.some((credential) => credential.enabled);
+    const hasUsableCredential = providerCredentials.some(
+      (credential) => credential.enabled && credential.validationStatus !== 'INVALID',
+    );
+    return {
+      status: !hasEnabledCredential
+        ? 'UNKNOWN'
+        : hasUsableCredential
+          ? provider.health
+          : 'DOWN',
+      detail: !hasEnabledCredential
+        ? 'Add an enabled API key to check provider health.'
+        : hasUsableCredential
+          ? provider.healthDetail
+          : 'The API key was rejected. Validate or replace it.',
+    };
   }
 
   function validateCredential(credential: CredentialDto) {
@@ -283,24 +288,17 @@ export function HttpProvidersScreen() {
     });
   }
 
-  function saveBudget(credential: CredentialDto) {
-    const raw = budgetDrafts[credential.id];
-    const amount = raw === undefined || raw === '' ? credential.monthlyBudgetUsd : Number(raw);
-    void run(`budget-${credential.id}`, async () => {
-      await httpClient.setCredentialBudget(credential.id, {
-        scope: 'CREDENTIAL',
-        period: 'MONTHLY',
-        amount: Number.isFinite(amount) ? amount : credential.monthlyBudgetUsd,
-        currency: 'USD',
-      });
-      return `Monthly budget for ${credential.credentialName} set to ${usd(amount)}.`;
-    });
-  }
-
   function toggleModel(model: ProviderModelDto) {
     void run(`model-${model.id}`, async () => {
       await httpClient.toggleModel(model.id, !model.enabled);
       return `${model.displayName} ${model.enabled ? 'disabled' : 'enabled'}.`;
+    });
+  }
+
+  function saveModelPrice(model: ProviderModelDto, prices: Record<string, number>) {
+    void run(`price-${model.id}`, async () => {
+      await httpClient.setModelPricing(model.id, prices);
+      return `Price for ${model.displayName} saved. It applies to new calls only.`;
     });
   }
 
@@ -359,7 +357,7 @@ export function HttpProvidersScreen() {
         </div>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Panel className="px-4 py-3">
           <div className="text-xl font-semibold tracking-tight">{providers.length}</div>
           <div className="mt-1 text-[11px] text-muted">Providers</div>
@@ -372,25 +370,12 @@ export function HttpProvidersScreen() {
           <div className="text-xl font-semibold tracking-tight">{models.length}</div>
           <div className="mt-1 text-[11px] text-muted">Models</div>
         </Panel>
-        <Panel className="px-4 py-3">
-          <div className="text-xl font-semibold tracking-tight">
-            {usage ? usd(usage.estimatedCostUsd) : '—'}
-          </div>
-          <div className="mt-1 text-[11px] text-muted">
-            Estimated spend (30d) · {usage ? usage.requests : 0} calls
-          </div>
-        </Panel>
       </div>
 
       <Panel>
         <PanelHeader
           title="Register provider"
-          subtitle={
-            <span title="Built-in providers come from the adapter catalog; a custom endpoint uses the openai_compatible adapter (SSRF-validated; loopback only in the local-model profile).">
-              Add an AI service. Choose a preset, or use an OpenAI-compatible endpoint to connect your
-              own service.
-            </span>
-          }
+          subtitle="Add an AI service from the supported provider catalog."
         />
         <form onSubmit={registerProvider} className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Provider template">
@@ -478,7 +463,15 @@ export function HttpProvidersScreen() {
                     </div>
                   </td>
                   <td>
-                    <Badge tone={HEALTH_TONE[provider.health]}>{HEALTH_LABELS[provider.health] ?? provider.health}</Badge>
+                    <Badge tone={HEALTH_TONE[providerHealth(provider).status]}>
+                      {HEALTH_LABELS[providerHealth(provider).status] ??
+                        providerHealth(provider).status}
+                    </Badge>
+                    {providerHealth(provider).detail ? (
+                      <div className="mt-1 max-w-[180px] text-[10px] text-muted">
+                        {providerHealth(provider).detail}
+                      </div>
+                    ) : null}
                     {provider.healthLatencyMs != null ? (
                       <div className="mt-1 text-[10px] text-muted">
                         {provider.healthLatencyMs} ms
@@ -610,7 +603,7 @@ export function HttpProvidersScreen() {
         />
         <form
           onSubmit={addCredential}
-          className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-5"
+          className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-4"
         >
           <Field label="AI service">
             <Select
@@ -633,19 +626,7 @@ export function HttpProvidersScreen() {
               maxLength={120}
             />
           </Field>
-          <Field
-            label="Who pays for it"
-            hint="Use your own API key from the provider. Studio credits are not available in this installation."
-          >
-            <Select
-              value={credMode}
-              onChange={(event) => setCredMode(event.target.value as 'BYOK' | 'MANAGED')}
-            >
-              <option value="BYOK">Your own key (you pay your provider directly)</option>
-              <option value="MANAGED">Studio credits (not available here)</option>
-            </Select>
-          </Field>
-          <Field label="API key">
+          <Field label="API key" hint="Use your own API key from the provider. You pay the provider directly.">
             <Input
               type="password"
               value={credKey}
@@ -656,16 +637,7 @@ export function HttpProvidersScreen() {
               maxLength={4096}
             />
           </Field>
-          <Field label="Monthly budget (USD)">
-            <Input
-              type="number"
-              min={0}
-              step="0.01"
-              value={credBudget}
-              onChange={(event) => setCredBudget(event.target.value)}
-            />
-          </Field>
-          <div className="flex items-end sm:col-span-2 lg:col-span-5">
+          <div className="flex items-end sm:col-span-2 lg:col-span-4">
             <Button
               type="submit"
               variant="primary"
@@ -681,10 +653,6 @@ export function HttpProvidersScreen() {
           ) : null}
           {credentials.map((credential) => {
             const provider = providers.find((item) => item.id === credential.providerId);
-            const ratio =
-              credential.monthlyBudgetUsd > 0
-                ? Math.min(100, (credential.spentUsd / credential.monthlyBudgetUsd) * 100)
-                : 0;
             return (
               <div key={credential.id} className="rounded-lg border border-line bg-panel2 p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -703,46 +671,10 @@ export function HttpProvidersScreen() {
                     <Badge tone={VALIDATION_TONE[credential.validationStatus]}>
                       {VALIDATION_LABELS[credential.validationStatus] ?? credential.validationStatus}
                     </Badge>
-                    <Badge tone={credential.billingMode === 'BYOK' ? 'primary' : 'violet'}>
-                      {credential.billingMode === 'BYOK' ? 'Your own key' : 'Studio credits'}
-                    </Badge>
                     <Badge tone="neutral">Key version {credential.encryptionKeyVersion}</Badge>
                   </div>
                 </div>
-                <div className="mt-2.5">
-                  <div className="mb-1 flex items-center justify-between text-[11px]">
-                    <span className="text-muted">Monthly budget</span>
-                    <span className="font-medium">
-                      {usd(credential.spentUsd)} / {usd(credential.monthlyBudgetUsd)}
-                    </span>
-                  </div>
-                  <Progress value={ratio} tone={ratio > 80 ? 'warning' : 'primary'} />
-                </div>
                 <div className="mt-2.5 flex flex-wrap items-end gap-2">
-                  <div className="w-36">
-                    <Input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      aria-label={`Monthly budget for ${credential.credentialName}`}
-                      value={budgetDrafts[credential.id] ?? String(credential.monthlyBudgetUsd)}
-                      onChange={(event) =>
-                        setBudgetDrafts((drafts) => ({
-                          ...drafts,
-                          [credential.id]: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    aria-label={`Save budget for ${credential.credentialName}`}
-                    onClick={() => saveBudget(credential)}
-                    disabled={busy === `budget-${credential.id}`}
-                  >
-                    Save budget
-                  </Button>
                   <Button
                     size="sm"
                     variant="secondary"
@@ -773,9 +705,12 @@ export function HttpProvidersScreen() {
           title="Models and routing"
           subtitle="Pick which AI does each job. Only a model with the right capability and a tested key can be chosen."
         />
-        <div className="grid gap-4 p-4 lg:grid-cols-2">
-          <div className="min-w-0">
-            <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="grid gap-4 p-4 lg:grid-cols-2 lg:items-stretch">
+          <div
+            data-testid="discovered-models-column"
+            className="h-full min-w-0 lg:flex lg:h-[38rem] lg:min-h-0 lg:flex-col"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2 lg:shrink-0">
               <div className="label-caps">
                 Discovered models ({filteredModels.length === models.length ? models.length : `${filteredModels.length} of ${models.length}`})
               </div>
@@ -799,9 +734,12 @@ export function HttpProvidersScreen() {
                     setModelQuery(event.target.value);
                     setModelPage(0);
                   }}
-                  className="mb-2 h-8 text-xs"
+                  className="mb-2 h-8 text-xs lg:shrink-0"
                 />
-                <div id="discovered-models" className="space-y-2">
+                <div
+                  id="discovered-models"
+                  className="space-y-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+                >
                   {filteredModels.length === 0 ? (
                     <p className="text-xs text-muted">
                       {models.length === 0
@@ -823,11 +761,6 @@ export function HttpProvidersScreen() {
                         </Badge>
                       ))}
                       <Badge tone="violet">{model.capabilitiesSource === 'CONFIGURED' ? 'Set by you' : 'Found automatically'}</Badge>
-                      {model.pricing && Object.keys(model.pricing).length > 0 ? (
-                        <Badge tone="success">Price listed</Badge>
-                      ) : (
-                        <Badge tone="warning">No price yet</Badge>
-                      )}
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <span className="label-caps">Capabilities</span>
@@ -852,6 +785,11 @@ export function HttpProvidersScreen() {
                         );
                       })}
                     </div>
+                    <ModelPriceEditor
+                      model={model}
+                      busy={busy === `price-${model.id}`}
+                      onSave={(prices) => saveModelPrice(model, prices)}
+                    />
                   </div>
                   <Switch
                     checked={model.enabled}
@@ -862,7 +800,7 @@ export function HttpProvidersScreen() {
               ))}
                 </div>
                 {filteredModels.length > MODELS_PER_PAGE ? (
-                  <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted">
+                  <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted lg:shrink-0">
                     <Button
                       size="sm"
                       variant="secondary"
@@ -892,7 +830,10 @@ export function HttpProvidersScreen() {
               </p>
             )}
           </div>
-          <div className="min-w-0 overflow-x-auto">
+          <div
+            data-testid="task-routing-column"
+            className="h-full min-w-0 overflow-x-auto lg:h-[38rem] lg:overflow-auto"
+          >
             <div className="label-caps mb-2">Task routing</div>
             <table className="table-base">
               <thead>
@@ -958,100 +899,6 @@ export function HttpProvidersScreen() {
         </div>
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel>
-          <PanelHeader
-            title="Spending limits"
-            subtitle="Budgets are checked before every paid call."
-          />
-          <div className="pb-1">
-            {budgets.length === 0 ? (
-              <p className="px-4 py-4 text-xs text-muted">No spending limits configured.</p>
-            ) : (
-              <div className="overflow-x-auto px-1">
-                <table className="table-base">
-                  <thead>
-                    <tr>
-                      <th>Applies to</th>
-                      <th>Period</th>
-                      <th>Spent</th>
-                      <th>Limit</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {budgets.map((budget) => (
-                      <tr key={budget.id}>
-                        <td className="text-xs">{BUDGET_SCOPE_LABELS[budget.scope] ?? budget.scope}</td>
-                        <td className="text-xs text-muted">
-                          {BUDGET_PERIOD_LABELS[budget.period] ?? budget.period}
-                        </td>
-                        <td className="text-xs">{usd(budget.spent)}</td>
-                        <td className="text-xs">
-                          {usd(budget.amount)} {budget.currency}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </Panel>
-        <Panel>
-          <PanelHeader
-            title="Usage"
-            subtitle="Estimated cost and what the provider reports are kept separate."
-          />
-          <div className="space-y-3 p-4 text-xs">
-            {loading ? (
-              <p className="text-muted">Loading provider data…</p>
-            ) : usage ? (
-              <>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <div>
-                    <div className="label-caps">Requests</div>
-                    <div className="font-semibold">{usage.requests}</div>
-                  </div>
-                  <div>
-                    <div className="label-caps">Input tokens</div>
-                    <div className="font-semibold">{usage.inputTokens}</div>
-                  </div>
-                  <div>
-                    <div className="label-caps">Output tokens</div>
-                    <div className="font-semibold">{usage.outputTokens}</div>
-                  </div>
-                  <div>
-                    <div className="label-caps">Estimated cost</div>
-                    <div className="font-semibold">{usd(usage.estimatedCostUsd)}</div>
-                  </div>
-                </div>
-                <div className="text-[11px] text-muted">
-                  Period {usage.from} → {usage.to} · provider-reported cost{' '}
-                  {usage.actualCostUsd == null ? 'not available' : usd(usage.actualCostUsd)}
-                </div>
-                {usage.byProvider.length > 0 ? (
-                  <div className="space-y-1">
-                    {usage.byProvider.map((row, index) => {
-                      const provider = providers.find((item) => item.id === row.providerId);
-                      return (
-                        <div key={index} className="flex justify-between text-[11px] text-muted">
-                          <span>{provider?.providerName ?? String(row.providerId ?? '').slice(0, 8)}</span>
-                          <span>
-                            {String(row.requests ?? 0)} calls ·{' '}
-                            {usd(Number(row.estimatedCostUsd ?? 0))}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <p className="text-muted">Usage summary unavailable.</p>
-            )}
-          </div>
-        </Panel>
-      </div>
     </div>
   );
 }

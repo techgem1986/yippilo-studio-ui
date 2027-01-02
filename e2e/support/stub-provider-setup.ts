@@ -44,11 +44,11 @@ export async function configureStubModelRoute(
     const providers = Array.isArray(providersResult.body)
       ? (providersResult.body as Array<Record<string, unknown>>)
       : [];
-    let provider = providers.find((item) => item.providerCode === 'openai_compatible');
+    let provider = providers.find((item) => item.providerCode === 'huggingface');
     if (!provider) {
       const created = await call('/api/v1/providers', 'POST', {
-        providerCode: 'openai_compatible',
-        providerName: 'Stub OpenAI-compatible',
+        providerCode: 'huggingface',
+        providerName: 'Stub Hugging Face',
         vendor: 'E2E',
         baseUrl,
         capabilities: ['TEXT', 'IMAGE'],
@@ -58,7 +58,7 @@ export async function configureStubModelRoute(
       const list = Array.isArray(refreshed.body)
         ? (refreshed.body as Array<Record<string, unknown>>)
         : [];
-      provider = list.find((item) => item.providerCode === 'openai_compatible');
+      provider = list.find((item) => item.providerCode === 'huggingface');
       if (!provider) return { ok: false, detail: created };
     }
 

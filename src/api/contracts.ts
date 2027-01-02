@@ -65,7 +65,7 @@ export interface RegisterRequest {
 /* Phase 3 — AI provider hub (SRS §7.2, OpenAPI Provider/Credential)   */
 /* ------------------------------------------------------------------ */
 
-export type CapabilityDto = 'TEXT' | 'IMAGE' | 'VIDEO' | 'SPEECH' | 'TRANSCRIBE' | 'MUSIC';
+export type CapabilityDto = 'TEXT' | 'IMAGE' | 'VIDEO' | 'SPEECH' | 'TRANSCRIBE' | 'MUSIC' | 'VISION';
 
 export interface ProviderDto {
   id: string;
@@ -145,7 +145,7 @@ export interface CredentialDto {
 export interface AddCredentialRequest {
   providerId: string;
   credentialName: string;
-  billingMode: 'BYOK' | 'MANAGED';
+  billingMode: 'BYOK';
   apiKey: string;
   monthlyBudgetUsd?: number;
 }
@@ -175,7 +175,8 @@ export type TaskTypeDto =
   | 'VIDEO_GENERATION'
   | 'VOICE_GENERATION'
   | 'SPEECH_TO_TEXT'
-  | 'MUSIC_GENERATION';
+  | 'MUSIC_GENERATION'
+  | 'VISUAL_CHECK';
 
 export interface TaskMappingDto {
   task: TaskTypeDto;
@@ -489,10 +490,6 @@ export interface RenderVideoRequest {
 
 export type SocialPlatformDto = 'YOUTUBE' | 'FACEBOOK' | 'INSTAGRAM';
 export type AuthorizationStatusDto = 'CONNECTED' | 'EXPIRED' | 'PENDING' | 'REVOKED';
-export type MediaDeliveryModeDto =
-  | 'DIRECT_PUBLIC_HTTPS'
-  | 'TEMPORARY_SIGNED_HOSTING'
-  | 'HOSTED_RELAY';
 export type PublishingStatusDto =
   | 'DRAFT'
   | 'SCHEDULED'
@@ -527,8 +524,8 @@ export interface SocialPlatformReadinessDto {
   platform: SocialPlatformDto;
   provider?: string | null;
   configured: boolean;
-  /** ENVIRONMENT = deployment variables, APP_SETTINGS = stored in-app by an administrator. */
-  credentialSource?: 'ENVIRONMENT' | 'APP_SETTINGS' | 'NONE';
+  /** APP_SETTINGS = stored in-app by an administrator. */
+  credentialSource?: 'APP_SETTINGS' | 'NONE';
   /** Exact callback URI the provider app must have registered. */
   redirectUri?: string;
   /** Authorization endpoint the provider will redirect to (a localhost URL means a dev stub). */
@@ -541,7 +538,7 @@ export interface SocialOAuthAppDto {
   provider: 'google' | 'meta';
   clientId?: string | null;
   secretConfigured: boolean;
-  source: 'ENVIRONMENT' | 'APP_SETTINGS' | 'NONE';
+  source: 'APP_SETTINGS' | 'NONE';
   updatedAt?: string | null;
 }
 
@@ -555,21 +552,6 @@ export interface OAuthStartDto {
   authorizationUrl: string;
   stateExpiresAt: string;
   scopes: string[];
-}
-
-export interface MediaDeliveryConfigDto {
-  mode: MediaDeliveryModeDto;
-  publicBaseUrl?: string | null;
-  signedUrlTtlSeconds: number;
-  reachabilityVerifiedAt?: string | null;
-  ready: boolean;
-  detail: string;
-}
-
-export interface UpdateMediaDeliveryRequest {
-  mode: MediaDeliveryModeDto;
-  publicBaseUrl?: string | null;
-  signedUrlTtlSeconds?: number;
 }
 
 export interface PublishingJobDto {
@@ -682,37 +664,35 @@ export interface AutomationRunDto {
 /* Phase 9 — billing ledger, usage, dashboard, analytics, settings     */
 /* ------------------------------------------------------------------ */
 
-export type AiBillingModeDto = 'HYBRID' | 'BYOK_ONLY';
-
-export interface SystemSettingsDto {
-  encryptionKeyVersion: string;
-  renderWorkerConcurrency: number;
-  aiBillingMode: AiBillingModeDto;
+export interface QualityGateSettingsDto {
   qualityGateEnabled: boolean;
-  videoRenderer: string;
-  storageBucket: string;
-  apiMode: string;
 }
 
 /* ------------------------------------------------------------------ */
 /* Persona redesign (V020) — account-scoped admin and library DTOs       */
 /* ------------------------------------------------------------------ */
 
-export interface AdminUsageRangeDto {
+/** Usage maps are keyed by unit (token, image, character, second, minute). A null cost is unknown, not zero. */
+export interface AdminUsageTotalsDto {
+  calls: number;
+  failedCalls: number;
+  unpricedCalls: number;
+  actualUsage: Record<string, number>;
+  estimatedUsage: Record<string, number>;
+  estimatedCost?: number | null;
+  actualCost?: number | null;
+}
+
+export interface AdminUsageBreakdownDto {
   key: string;
   label: string;
-  calls: number;
-  inputTokens: number;
-  outputTokens: number;
-  estimatedCost: number;
-  totalCost: number;
-  sharePercent: number;
+  usage: AdminUsageTotalsDto;
 }
 
 export interface AdminUsageTimePointDto {
   bucketStart: string;
   calls: number;
-  spend: number;
+  estimatedSpend: number;
   videosCreated: number;
   videosPublished: number;
 }
@@ -726,19 +706,64 @@ export interface AdminUsageOverviewDto {
   videosPublished: number;
   terminalPublishingJobs: number;
   publishSuccessRate: number;
-  totalCalls: number;
-  inputTokens: number;
-  outputTokens: number;
-  estimatedSpend: number;
-  actualSpend: number;
-  totalSpend: number;
-  costBasis: 'ESTIMATED' | 'ACTUAL' | 'MIXED';
-  avgCostPerVideo: number | null;
-  avgCostPerPublishedVideo: number | null;
-  byProvider: AdminUsageRangeDto[];
-  byTask: AdminUsageRangeDto[];
-  byModel: AdminUsageRangeDto[];
+  totals: AdminUsageTotalsDto;
+  avgEstimatedCostPerVideo?: number | null;
+  avgActualCostPerVideo?: number | null;
+  avgEstimatedCostPerPublishedVideo?: number | null;
+  avgActualCostPerPublishedVideo?: number | null;
+  byProvider: AdminUsageBreakdownDto[];
+  byTask: AdminUsageBreakdownDto[];
+  byModel: AdminUsageBreakdownDto[];
   timeseries: AdminUsageTimePointDto[];
+}
+
+export interface ExchangeRateDto {
+  base: string;
+  quote: string;
+  rate?: number | null;
+  asOf?: string | null;
+}
+
+export interface ProviderBillingDto {
+  providerId: string;
+  providerCode: string;
+  providerName: string;
+  consoleUrl: string;
+  fetchedAt: string;
+  report: {
+    status: 'AVAILABLE' | 'NOT_CONFIGURED' | 'PERMISSION_REQUIRED' | 'UNAVAILABLE';
+    message?: string | null;
+    currency?: string | null;
+    totalCost?: number | null;
+    metrics: { label: string; value?: string | null; amount?: number | null; currency?: string | null }[];
+    daily: { date: string; cost?: number | null; quantity?: number | null; unit?: string | null }[];
+  };
+}
+
+export interface FirebaseStorageDto {
+  configured: boolean;
+  clientEmail?: string | null;
+  projectId?: string | null;
+  bucket?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface SaveFirebaseStorageRequest {
+  serviceAccountJson: string;
+  bucket: string;
+}
+
+export interface GoogleCloudBillingDto {
+  configured: boolean;
+  clientEmail?: string | null;
+  projectId?: string | null;
+  exportTable?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface SaveGoogleCloudBillingRequest {
+  serviceAccountJson: string;
+  exportTable: string;
 }
 
 export interface PublishTargetDto {

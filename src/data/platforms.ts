@@ -69,23 +69,4 @@ export const PLATFORM_META: Record<Platform, PlatformMeta> = {
 
 export const PLATFORM_ORDER: Platform[] = ['YOUTUBE', 'FACEBOOK', 'INSTAGRAM'];
 
-/** How a locally stored file gets to the platform, in creator words. */
-export const MEDIA_DELIVERY_MODES = [
-  {
-    id: 'DIRECT_HTTPS',
-    label: 'Public link to your storage',
-    body: 'Point your studio at a public bucket or CDN. Simplest to set up, but every finished video is publicly reachable.',
-  },
-  {
-    id: 'TEMP_HOSTING',
-    label: 'Temporary secure link',
-    body: 'Recommended: we create a private link that expires, check the platform can fetch it, then revoke it once the post is live.',
-  },
-  {
-    id: 'PUBLISHING_RELAY',
-    label: 'Hosted publishing relay',
-    body: 'An optional hosted service that fetches the video from your computer and passes it to YouTube or Instagram.',
-  },
-] as const;
-
 

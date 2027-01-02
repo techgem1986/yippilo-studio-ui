@@ -1,18 +1,38 @@
-export const usd = (n: number, digits?: number) => {
+export const money = (n: number, currency = 'USD', digits?: number) => {
   // One precision rule everywhere (CONSIST-005): cents by default, but sub-cent non-zero amounts
-  // keep four decimals so a real charge is never rounded down to $0.00.
+  // keep four decimals so a real charge is never rounded down to zero.
   const places = digits ?? (n !== 0 && Math.abs(n) < 0.01 ? 4 : 2);
-  return n.toLocaleString('en-US', {
+  return n.toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', {
     style: 'currency',
-    currency: 'USD',
+    currency,
     minimumFractionDigits: places,
     maximumFractionDigits: places,
   });
 };
 
+/** Shows USD amounts in INR when the rate is known; any other currency is left as it is. */
+export const inInr = (usdToInr?: number | null) => (n: number, currency?: string | null) => {
+  const code = currency?.toUpperCase() ?? 'USD';
+  return code === 'USD' && usdToInr ? money(n * usdToInr, 'INR') : money(n, code);
+};
+
 export const compact = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
 export const num = (n: number) => n.toLocaleString('en-US');
+
+const USAGE_UNITS: Record<string, string> = {
+  token: 'tokens',
+  image: 'images',
+  character: 'characters',
+  second: 'seconds',
+  minute: 'minutes',
+};
+
+/** Quantities keyed by unit, e.g. `1.2K tokens, 3 images`. */
+export function usageText(usage: Record<string, number>): string {
+  const parts = Object.entries(usage).map(([unit, quantity]) => `${compact(quantity)} ${USAGE_UNITS[unit] ?? unit}`);
+  return parts.length === 0 ? '—' : parts.join(', ');
+}
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

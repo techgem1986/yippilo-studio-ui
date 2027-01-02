@@ -8,6 +8,7 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
   SPEECH: 'Speech synthesis',
   TRANSCRIBE: 'Speech recognition',
   MUSIC: 'Music',
+  VISION: 'Vision / OCR',
 };
 
 export const HEALTH_LABELS: Record<string, string> = {
@@ -41,6 +42,7 @@ const TASK_TYPE_LABELS: Record<string, string> = {
   VOICE_GENERATION: 'Narrate the script',
   SPEECH_TO_TEXT: 'Turn speech into text',
   MUSIC_GENERATION: 'Make background music',
+  VISUAL_CHECK: 'Check text in images',
 };
 
 /** Looks a task identifier up regardless of case; unknown values are returned unchanged. */
@@ -86,7 +88,12 @@ export function failureReasonLabel(reason: string | null | undefined): string | 
   const match = /^([A-Z][A-Z0-9_]{2,})(?::\s*([\s\S]*))?$/.exec(trimmed);
   if (!match) return trimmed;
   const known = FAILURE_LABELS[match[1]];
-  if (known) return known;
+  if (known) {
+    const platformReason = /Meta says: [\s\S]*$/.exec(match[2] ?? '')?.[0];
+    if (!platformReason) return known;
+    // Meta's own reason replaces the guess about what was wrong with the upload.
+    return `${match[1] === 'PUBLISHER_INVALID_REQUEST' ? 'The platform rejected this upload.' : known} ${platformReason}`;
+  }
   const detail = (match[2] ?? '').trim();
   const readsLikeSentences = /^[A-Z][a-z]/.test(detail) && !/[{}[\]]|0x[0-9a-f]/i.test(detail);
   return readsLikeSentences && detail.length <= 160 ? detail : GENERIC_FAILURE;

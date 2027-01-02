@@ -16,6 +16,7 @@ test.describe('AI Providers screen', () => {
     expect(text).not.toMatch(/SSRF|loopback|openai_compatible|adapter catalog|backed by the local API/);
     expect(text).not.toMatch(/\b1 retries\b/);
     expect(text).not.toMatch(/BYOK|billing gateway|local build/);
+    expect(text).not.toMatch(/Estimated spend|Spending limits|Monthly budget|VISUAL_CHECK/);
     expect(text).not.toMatch(/\b[A-Z]{2,}(_[A-Z]+)+\b/);
   });
 
@@ -56,6 +57,18 @@ test.describe('AI Providers screen', () => {
     expect(filtered).toBeLessThanOrEqual(15);
   });
 
+  test('discovered models and task routing stay the same height when expanded', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/admin/providers');
+    await expect(page.getByRole('button', { name: 'Show models' })).toBeVisible();
+    await page.getByRole('button', { name: 'Show models' }).click();
+
+    const models = await page.getByTestId('discovered-models-column').boundingBox();
+    const routing = await page.getByTestId('task-routing-column').boundingBox();
+    if (!models || !routing) throw new Error('Provider columns are not visible.');
+    expect(Math.abs(models.height - routing.height)).toBeLessThanOrEqual(1);
+  });
+
   test('provider Delete is styled as destructive and asks for confirmation', async ({ page }) => {
     await page.goto('/admin/providers');
     await expect(page.getByRole('heading', { name: 'AI Providers' })).toBeVisible();
@@ -80,5 +93,6 @@ test.describe('AI Providers screen', () => {
     });
     expect(optionText.length).toBeGreaterThan(0);
     for (const text of optionText) expect(text).not.toMatch(/_/);
+    expect(optionText.join(' ')).not.toMatch(/Deepgram|OpenRouter|Pollinations|OpenAI-compatible/i);
   });
 });

@@ -60,8 +60,10 @@ and command-palette entries, filtered by role via `visibleNav(isAdmin)`.
   per-account targets and failure reasons; `POST /api/v1/videos/{id}/publish-now` publishes with
   generated captions/hashtags.
 - **Admin Usage Dashboard (`src/screens/admin-usage.tsx`)**: `GET /api/v1/admin/usage/overview` with
-  range presets (24 h / 7 d / 30 d / 2 months), KPI tiles, spend chart and API/task/model
-  breakdowns.
+  range presets (24 h / 7 d / 30 d / 2 months), KPI tiles, estimated-cost chart and task/model/provider
+  breakdowns. Actual and estimated usage and cost are shown separately; an unknown cost is "—", not
+  zero. Model prices used for estimates are editable on the AI Provider screen
+  (`PUT /api/v1/models/{id}/pricing`).
 - **Accessibility**: shared `Modal`/`Drawer`/`MobileNav` include focus traps, `aria-live` toast
   regions exist on every screen, every screen sets one `<h1>` and its document title, and
   `src/lib/contrast.test.ts` guards WCAG contrast in both themes.

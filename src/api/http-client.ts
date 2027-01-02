@@ -14,7 +14,6 @@ import type {
   JourneyOptionsDto,
   LoginRequest,
   MediaAssetDto,
-  MediaDeliveryConfigDto,
   ModelDiscoveryDto,
   OAuthStartDto,
   ProblemDetails,
@@ -31,14 +30,19 @@ import type {
   SeriesDto,
   SessionResponse,
   SocialAccountDto,
+  ExchangeRateDto,
+  ProviderBillingDto,
+  FirebaseStorageDto,
+  SaveFirebaseStorageRequest,
+  GoogleCloudBillingDto,
+  SaveGoogleCloudBillingRequest,
   SocialOAuthAppDto,
   SocialPlatformDto,
   SocialPlatformReadinessDto,
   SystemInfo,
-  SystemSettingsDto,
+  QualityGateSettingsDto,
   TaskMappingDto,
   TaskMappingRequest,
-  UpdateMediaDeliveryRequest,
   UpdateProfileRequest,
   UpdateProviderRequest,
   UpdateSeriesRequest,
@@ -306,6 +310,14 @@ export class YippiloHttpClient {
     });
   }
 
+  /** An empty map removes the manual prices and goes back to the provider's own. */
+  setModelPricing(id: string, prices: Record<string, number>): Promise<ProviderModelDto> {
+    return this.request<ProviderModelDto>(`/api/v1/models/${id}/pricing`, {
+      method: 'PUT',
+      body: prices,
+    });
+  }
+
   listTaskMappings(): Promise<TaskMappingDto[]> {
     return this.request<TaskMappingDto[]>('/api/v1/models/task-mapping');
   }
@@ -426,6 +438,50 @@ export class YippiloHttpClient {
     return `${this.baseUrl}/api/v1/videos/${id}/preview`;
   }
 
+  adminExchangeRate(): Promise<ExchangeRateDto> {
+    return this.request<ExchangeRateDto>('/api/v1/admin/usage/exchange-rate');
+  }
+
+  adminProviderBilling(
+    params: { range?: string; refresh?: boolean } = {},
+  ): Promise<ProviderBillingDto[]> {
+    const query = new URLSearchParams();
+    if (params.range) query.set('range', params.range);
+    if (params.refresh) query.set('refresh', 'true');
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return this.request<ProviderBillingDto[]>(`/api/v1/admin/usage/billing${suffix}`);
+  }
+
+  getFirebaseStorage(): Promise<FirebaseStorageDto> {
+    return this.request<FirebaseStorageDto>('/api/v1/admin/firebase-storage');
+  }
+
+  saveFirebaseStorage(body: SaveFirebaseStorageRequest): Promise<FirebaseStorageDto> {
+    return this.request<FirebaseStorageDto>('/api/v1/admin/firebase-storage', {
+      method: 'PUT',
+      body,
+    });
+  }
+
+  clearFirebaseStorage(): Promise<void> {
+    return this.request<void>('/api/v1/admin/firebase-storage', { method: 'DELETE' });
+  }
+
+  getGoogleCloudBilling(): Promise<GoogleCloudBillingDto> {
+    return this.request<GoogleCloudBillingDto>('/api/v1/admin/google-cloud-billing');
+  }
+
+  saveGoogleCloudBilling(body: SaveGoogleCloudBillingRequest): Promise<GoogleCloudBillingDto> {
+    return this.request<GoogleCloudBillingDto>('/api/v1/admin/google-cloud-billing', {
+      method: 'PUT',
+      body,
+    });
+  }
+
+  clearGoogleCloudBilling(): Promise<void> {
+    return this.request<void>('/api/v1/admin/google-cloud-billing', { method: 'DELETE' });
+  }
+
   /* ---------------- Social accounts, OAuth apps, media delivery ---------------- */
 
   listSocialAccounts(): Promise<SocialAccountDto[]> {
@@ -478,17 +534,6 @@ export class YippiloHttpClient {
 
   disconnectSocialAccount(id: string): Promise<void> {
     return this.request<void>(`/api/v1/social/accounts/${id}`, { method: 'DELETE' });
-  }
-
-  getMediaDelivery(): Promise<MediaDeliveryConfigDto> {
-    return this.request<MediaDeliveryConfigDto>('/api/v1/social/media-delivery');
-  }
-
-  updateMediaDelivery(body: UpdateMediaDeliveryRequest): Promise<MediaDeliveryConfigDto> {
-    return this.request<MediaDeliveryConfigDto>('/api/v1/social/media-delivery', {
-      method: 'PUT',
-      body,
-    });
   }
 
   retryPublishingJob(id: string): Promise<PublishingJobDto> {
@@ -553,29 +598,17 @@ export class YippiloHttpClient {
     return this.request<AutomationRunDto>(`/api/v1/automation/runs/${encodeURIComponent(runId)}`);
   }
 
-  /* ---------------- Runtime settings ---------------- */
+  /* ---------------- Admin settings ---------------- */
 
-  systemSettings(): Promise<SystemSettingsDto> {
-    return this.request<SystemSettingsDto>('/api/v1/settings');
+  getQualityGate(): Promise<QualityGateSettingsDto> {
+    return this.request<QualityGateSettingsDto>('/api/v1/admin/settings/quality-gate');
   }
 
-  updateAiBillingMode(aiBillingMode: string): Promise<SystemSettingsDto> {
-    return this.request<SystemSettingsDto>('/api/v1/settings', {
-      method: 'PUT',
-      body: { aiBillingMode },
-    });
-  }
-
-  updateQualityGate(enabled: boolean): Promise<SystemSettingsDto> {
-    return this.request<SystemSettingsDto>('/api/v1/admin/settings/quality-gate', {
+  updateQualityGate(enabled: boolean): Promise<QualityGateSettingsDto> {
+    return this.request<QualityGateSettingsDto>('/api/v1/admin/settings/quality-gate', {
       method: 'PUT',
       body: { enabled },
     });
-  }
-
-  /** Development/test profiles only; answers 404 in production-like profiles. */
-  resetWorkspaceData(): Promise<void> {
-    return this.request<void>('/api/v1/settings/reset', { method: 'POST' });
   }
 
 

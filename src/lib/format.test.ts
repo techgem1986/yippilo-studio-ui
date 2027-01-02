@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { compact, dayShort, hoursMinutes, isSameDay, mmss, monthGrid, recentSpend, relative, toLocalInput, usd } from './format';
+import { compact, dayShort, hoursMinutes, inInr, isSameDay, mmss, money, monthGrid, recentSpend, relative, toLocalInput } from './format';
 
 describe('durations', () => {
   it('pads seconds to two digits', () => {
@@ -24,17 +24,23 @@ describe('durations', () => {
 
 describe('numbers and currency', () => {
   it('formats USD with cents by default', () => {
-    expect(usd(1234.5)).toBe('$1,234.50');
+    expect(money(1234.5)).toBe('$1,234.50');
   });
 
   it('supports sub-cent precision for per-image pricing', () => {
-    expect(usd(0.032, 3)).toBe('$0.032');
+    expect(money(0.032, 'USD', 3)).toBe('$0.032');
   });
 
   it('switches to four decimals only for non-zero sub-cent amounts (CONSIST-005)', () => {
-    expect(usd(0)).toBe('$0.00');
-    expect(usd(0.15)).toBe('$0.15');
-    expect(usd(0.004)).toBe('$0.0040');
+    expect(money(0)).toBe('$0.00');
+    expect(money(0.15)).toBe('$0.15');
+    expect(money(0.004)).toBe('$0.0040');
+  });
+
+  it('converts only USD amounts to INR, and only with a rate', () => {
+    expect(inInr(90)(2000)).toBe('₹1,80,000.00');
+    expect(inInr(90)(5, 'INR')).toBe('₹5.00');
+    expect(inInr(null)(5, 'USD')).toBe('$5.00');
   });
 
   it('abbreviates large counts', () => {
