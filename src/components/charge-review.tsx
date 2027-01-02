@@ -78,6 +78,7 @@ export function ChargeReview() {
         {items.map((item) => (
           <div key={item.id} className="space-y-2 rounded-lg border border-line p-3">
             <p className="font-semibold">{item.task.replace(/_/g, ' ')} · {dtShort(item.createdAt)}</p>
+            <p className="break-all text-muted">Account: {item.userId}</p>
             <p className="break-all text-muted">Provider: {item.providerId} · Credential: {item.credentialId}</p>
             <p>Estimated reservation: {item.reservedAmount} {item.currency}</p>
             {selected === item.id ? (

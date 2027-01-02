@@ -1,14 +1,13 @@
 import { LogOut, ShieldCheck, Sparkles } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui';
 import { initials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/screens/session-context';
-import { useApp } from '@/store/app-context';
 import { visibleNav } from './nav';
 
 export function Sidebar() {
-  const { logout } = useApp();
+  const navigate = useNavigate();
   const { user, isAdmin } = useSession();
   const sections = visibleNav(isAdmin);
 
@@ -68,7 +67,7 @@ export function Sidebar() {
               {user?.email ?? ''}
             </div>
           </div>
-          <Button variant="ghost" size="icon" title="Sign out" aria-label="Sign out" onClick={logout}>
+          <Button variant="ghost" size="icon" title="Sign out" aria-label="Sign out" onClick={() => navigate('/sign-out')}>
             <LogOut className="h-4 w-4" />
           </Button>
         </div>

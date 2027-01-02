@@ -497,6 +497,13 @@ export class YippiloHttpClient {
     });
   }
 
+  reconcilePublishingJob(id: string, published: boolean, externalPostId: string | null, reason: string): Promise<PublishingJobDto> {
+    return this.request<PublishingJobDto>(`/api/v1/publishing/jobs/${id}/reconcile`, {
+      method: 'POST',
+      body: { published, externalPostId, reason },
+    });
+  }
+
   /* ---------------- Automation ---------------- */
 
   listAutomationConfigs(): Promise<AutomationConfigDto[]> {
@@ -533,6 +540,10 @@ export class YippiloHttpClient {
     );
   }
 
+  retryAutomationRun(runId: string): Promise<AutomationRunDto> {
+    return this.request<AutomationRunDto>(`/api/v1/automation/runs/${runId}/retry`, { method: 'POST' });
+  }
+
   /**
    * One run's live status. A manual run answers as soon as it is recorded (RUNNING) and executes
    * in the background, so the studio polls this instead of holding one request open for the whole
@@ -552,6 +563,13 @@ export class YippiloHttpClient {
     return this.request<SystemSettingsDto>('/api/v1/settings', {
       method: 'PUT',
       body: { aiBillingMode },
+    });
+  }
+
+  updateQualityGate(enabled: boolean): Promise<SystemSettingsDto> {
+    return this.request<SystemSettingsDto>('/api/v1/admin/settings/quality-gate', {
+      method: 'PUT',
+      body: { enabled },
     });
   }
 

@@ -79,8 +79,8 @@ export function AccountsStep({
 
       <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[11px] text-muted">
-          Use the Connect buttons above to link YouTube, Facebook or Instagram — you will come back
-          to this step to tick them.
+          Use the Connect buttons below to link YouTube, Facebook or Instagram. Leaving this journey
+          discards your current selections.
         </p>
         <p className="text-[11px] text-muted">You can connect your social media accounts later.</p>
       </div>

@@ -1,12 +1,7 @@
 import { JOURNEY_DEFAULT_PUBLISH_TIME } from '@/data/journey-catalog';
 
 /**
- * Journey draft persistence.
- *
- * The wizard keeps an in-progress draft per account in `sessionStorage`, so hopping to another
- * screen from the accounts step (or refreshing the tab) does not throw away the choices already
- * made. Everything the creator picks is persisted server-side when the series/automation is
- * created.
+ * Journey defaults and legacy session-storage helpers. New journeys do not restore or save drafts.
  */
 const DRAFT_KEY = 'yippilo-studio-ui.journey-drafts';
 const RUN_KEY = 'yippilo-studio-ui.journey-run.';

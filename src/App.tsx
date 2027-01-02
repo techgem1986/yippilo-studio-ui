@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useRef } from 'react';
+import { createBrowserRouter, Navigate, Outlet, Route, RouterProvider, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/layout/app-shell';
 import { SessionProvider } from '@/screens/session-provider';
 import { useSession } from '@/screens/session-context';
@@ -27,6 +27,17 @@ function RequireAdmin() {
   return isAdmin ? <Outlet /> : <Navigate to="/" replace />;
 }
 
+function SignOut() {
+  const { logout } = useApp();
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    logout();
+  }, [logout]);
+  return <div className="text-sm text-muted">Signing out…</div>;
+}
+
 function PublicRoutes() {
   return (
     <Routes>
@@ -50,6 +61,7 @@ function AuthedRoutes() {
           <Route path="/videos" element={<VideoLibraryScreen />} />
           <Route path="/settings" element={<SettingsScreen />} />
           <Route path="/guide" element={<GuideScreen />} />
+          <Route path="/sign-out" element={<SignOut />} />
           {/* Legacy paths from the workspace-era navigation. */}
           <Route path="/dashboard" element={<Navigate to="/" replace />} />
           <Route path="/providers" element={<Navigate to="/admin/providers" replace />} />
@@ -69,20 +81,24 @@ function AuthedRoutes() {
   );
 }
 
-export default function App() {
+function AppRoutes() {
   const { isAuthed, checkingSession } = useApp();
 
   return (
-    <BrowserRouter>
-      <Suspense fallback={FALLBACK}>
-        {checkingSession ? (
-          <div className="grid min-h-screen place-items-center text-sm text-muted">Loading Yippilo Studio…</div>
-        ) : isAuthed ? (
-          <AuthedRoutes />
-        ) : (
-          <PublicRoutes />
-        )}
-      </Suspense>
-    </BrowserRouter>
+    <Suspense fallback={FALLBACK}>
+      {checkingSession ? (
+        <div className="grid min-h-screen place-items-center text-sm text-muted">Loading Yippilo Studio…</div>
+      ) : isAuthed ? (
+        <AuthedRoutes />
+      ) : (
+        <PublicRoutes />
+      )}
+    </Suspense>
   );
+}
+
+const router = createBrowserRouter([{ path: '*', element: <AppRoutes /> }]);
+
+export default function App() {
+  return <RouterProvider router={router} />;
 }

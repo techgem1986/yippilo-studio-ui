@@ -12,7 +12,7 @@ describe('uncertain provider charges', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.listUncertainReservations.mockResolvedValue([{
-      id: 'reservation-1', providerId: 'provider-1', credentialId: 'credential-1',
+      id: 'reservation-1', userId: 'user-1', providerId: 'provider-1', credentialId: 'credential-1',
       task: 'IMAGE_GENERATION', reservedAmount: 0.04, currency: 'USD',
       createdAt: '2027-01-01T10:00:00Z',
     }]);

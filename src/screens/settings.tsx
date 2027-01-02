@@ -10,16 +10,15 @@ import { PLATFORM_META, PLATFORM_ORDER } from '@/data/platforms';
 import { useSession } from '@/screens/session-context';
 import { useApp } from '@/store/app-context';
 import { getFirebaseAuth } from '@/lib/firebase';
-import { ChargeReview } from '@/components/charge-review';
 
-type TabId = 'profile' | 'social' | 'account' | 'charges';
+type TabId = 'profile' | 'social' | 'account';
 const STATUS_TONE: Record<string, Tone> = { CONNECTED: 'success', EXPIRED: 'warning', PENDING: 'neutral', REVOKED: 'danger' };
 
 /** Settings (persona 1): profile, social accounts and permanent account deletion. */
 export function SettingsScreen() {
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tab: TabId = tabParam === 'social' || tabParam === 'account' || tabParam === 'charges' ? tabParam : 'profile';
+  const tab: TabId = tabParam === 'social' || tabParam === 'account' ? tabParam : 'profile';
   const { user, applyUser } = useSession();
   const { logout } = useApp();
 
@@ -116,15 +115,12 @@ export function SettingsScreen() {
         items={[
           { value: 'profile', label: 'Profile' },
           { value: 'social', label: 'Social accounts', count: accounts.length || undefined },
-          { value: 'charges', label: 'AI charges' },
           { value: 'account', label: 'Delete account' },
         ]}
       />
 
       {error ? <ErrorBanner error={error} /> : null}
       {notice ? <div role="status" className="rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-xs text-success">{notice}</div> : null}
-
-      {tab === 'charges' ? <ChargeReview /> : null}
 
       {tab === 'profile' ? (
         <Panel>

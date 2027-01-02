@@ -23,6 +23,7 @@ export function AdminSettingsScreen() {
   const { systemInfo } = useSession();
   const [settings, setSettings] = useState<SystemSettingsDto | null>(null);
   const [billingMode, setBillingMode] = useState('HYBRID');
+  const [qualityGateEnabled, setQualityGateEnabled] = useState(true);
   const [oauthApps, setOauthApps] = useState<SocialOAuthAppDto[]>([]);
   const [oauthForm, setOauthForm] = useState<Record<ProviderKey, { clientId: string; clientSecret: string }>>({
     google: { clientId: '', clientSecret: '' },
@@ -43,6 +44,7 @@ export function AdminSettingsScreen() {
         if (!active) return;
         setSettings(runtime);
         setBillingMode(runtime.aiBillingMode);
+        setQualityGateEnabled(runtime.qualityGateEnabled);
         setOauthApps(apps);
         setDelivery(config);
         setDeliveryMode(config.mode);
@@ -77,6 +79,13 @@ export function AdminSettingsScreen() {
       const updated = await httpClient.updateAiBillingMode(billingMode);
       setSettings(updated);
       return 'AI billing mode saved.';
+    });
+  }
+
+  function saveQualityGate() {
+    void run('quality', async () => {
+      setSettings(await httpClient.updateQualityGate(qualityGateEnabled));
+      return 'Quality gate setting saved.';
     });
   }
 
@@ -152,6 +161,20 @@ export function AdminSettingsScreen() {
               </Button>
             </div>
           </div>
+        </div>
+      </Panel>
+
+      <Panel>
+        <PanelHeader title="Video quality gate" subtitle="Control whether quality findings can hold automatic publishing." />
+        <div className="space-y-3 px-4 py-4 text-xs">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={qualityGateEnabled} onChange={(event) => setQualityGateEnabled(event.target.checked)} />
+            Block publishing when quality checks fail
+          </label>
+          <p className="text-muted">When off, quality findings are still recorded but do not block publishing.</p>
+          <Button size="sm" variant="primary" onClick={saveQualityGate} disabled={!settings || busy !== null}>
+            {busy === 'quality' ? 'Saving…' : 'Save quality gate'}
+          </Button>
         </div>
       </Panel>
 

@@ -613,6 +613,7 @@ export type AutomationRunOutcomeDto = 'RUNNING' | 'SUCCEEDED' | 'FAILED';
 
 export interface UncertainReservationDto {
   id: string;
+  userId: string;
   providerId: string;
   credentialId: string;
   seriesId?: string | null;
@@ -687,6 +688,7 @@ export interface SystemSettingsDto {
   encryptionKeyVersion: string;
   renderWorkerConcurrency: number;
   aiBillingMode: AiBillingModeDto;
+  qualityGateEnabled: boolean;
   videoRenderer: string;
   storageBucket: string;
   apiMode: string;

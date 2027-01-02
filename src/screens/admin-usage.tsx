@@ -4,6 +4,7 @@ import type { AdminUsageOverviewDto } from '@/api/contracts';
 import { toErrorBanner } from '@/api/http-client';
 import { httpClient } from '@/api/transport';
 import { UsageBreakdownTable } from '@/components/admin/usage-breakdown-table';
+import { ChargeReview } from '@/components/charge-review';
 import { VBarChart } from '@/components/charts';
 import { Badge, Button, ErrorBanner, Panel, PanelHeader, StatTile } from '@/components/ui';
 import type { BannerError } from '@/components/ui';
@@ -82,6 +83,8 @@ export function AdminUsageScreen() {
       </div>
 
       {error ? <ErrorBanner error={error} /> : null}
+
+      <ChargeReview />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile label="Videos created" value={loading ? '…' : num(data?.videosCreated ?? 0)} icon={<Film className="h-4 w-4" />} tone="primary" />
